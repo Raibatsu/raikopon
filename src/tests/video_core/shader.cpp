@@ -861,7 +861,7 @@ TEST_CASE("JIT Engine Interpreter Fallback", "[video_core][shader]") {
         shader_unit.input[1].x = Pica::f24::FromFloat32(3.0f);
         shader_unit.temporary.fill(Common::Vec4<Pica::f24>::AssignToAll(Pica::f24::Zero()));
         engine.Run(*shader_setup, shader_unit);
-        return shader_unit.output[0].x.ToFloat32();
+        return shader_unit.output[0][0].x.ToFloat32();
     };
 
     // A successful SetupBatch leaves compiled code behind, which Run must use.
