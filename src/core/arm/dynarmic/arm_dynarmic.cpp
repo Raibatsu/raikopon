@@ -6,7 +6,9 @@
 #include <cstring>
 #include <new>
 #include <dynarmic/interface/A32/a32.h>
+#if defined(__aarch64__) && __has_include(<dynarmic/interface/jit_log.h>)
 #include <dynarmic/interface/jit_log.h>
+#endif
 #include <dynarmic/interface/optimization_flags.h>
 #include "common/assert.h"
 #include "common/logging/log.h"
@@ -433,7 +435,9 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     // backend/arm64/address_space.cpp) -- dynarmic can't read Settings itself, this is the one
     // place that links against both. Harmless to repeat on every call; the flag is process-wide,
     // not per-Jit-instance.
+#if defined(__aarch64__) && __has_include(<dynarmic/interface/jit_log.h>)
     Dynarmic::SetJitCompileLogEnabled(Settings::values.enable_gpu_frame_log.GetValue());
+#endif
 
     Dynarmic::A32::UserConfig config;
     config.callbacks = cb.get();
