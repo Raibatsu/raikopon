@@ -1277,6 +1277,10 @@ PicaCore::RenderPropertiesGuess PicaCore::GuessCmdRenderProperties(PAddr list, c
         iterations++;
     }
 
+    if (cmd_list.current_index < cmd_list.length) {
+        find_info.has_draw = true;
+    }
+
     return find_info;
 }
 
