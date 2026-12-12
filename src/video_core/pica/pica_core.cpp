@@ -1216,10 +1216,16 @@ PicaCore::RenderPropertiesGuess PicaCore::GuessCmdRenderProperties(PAddr list, c
     auto process_write = [this, &find_info](u32 cmd_id, u32 value) {
         switch (cmd_id) {
         case PICA_REG_INDEX(rasterizer.viewport_size_y):
+            if (find_info.vp_heigh_found && find_info.paddr_found) {
+                break;
+            }
             find_info.vp_height = value;
             find_info.vp_heigh_found = true;
             break;
         case PICA_REG_INDEX(framebuffer.framebuffer.color_buffer_address):
+            if (find_info.vp_heigh_found && find_info.paddr_found) {
+                break;
+            }
             find_info.paddr = value * 8;
             find_info.paddr_found = true;
             break;
