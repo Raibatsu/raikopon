@@ -263,6 +263,13 @@ void RestoreGlobalState(bool is_powered_on) {
     values.custom_textures.SetGlobal(true);
     values.preload_textures.SetGlobal(true);
     values.disable_right_eye_render.SetGlobal(true);
+    values.top_screen_opacity.SetGlobal(true);
+    values.bottom_screen_opacity.SetGlobal(true);
+    values.use_ubershaders.SetGlobal(true);
+    values.skip_slow_draw.SetGlobal(true);
+    values.skip_texture_copy.SetGlobal(true);
+    values.skip_cpu_write.SetGlobal(true);
+    values.enable_compile_boost.SetGlobal(true);
 }
 
 /// Gets the graphics API that should be used; not necessarily one set in settings
