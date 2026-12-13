@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -189,6 +190,64 @@ u64 PollInput(PadState& pad, SwitchFrontend::InputState& state) {
     }
     return held;
 }
+
+class ChordButtonDelay {
+public:
+    u64 Apply(u64 held, u64 chord, u64 now_ns) {
+        const u64 watched =
+            std::popcount(chord) > 1 ? chord & (HidNpadButton_Plus | HidNpadButton_Minus) : 0;
+        u64 visible = held & ~watched;
+        for (Entry& entry : entries) {
+            if ((watched & entry.button) == 0) {
+                visible |= held & entry.button;
+                entry = Entry{entry.button};
+                continue;
+            }
+            const bool down = (held & entry.button) != 0;
+            if (down && !entry.down) {
+                entry.press_ns = now_ns;
+                entry.shown = false;
+            } else if (!down && entry.down && !entry.cancelled && !entry.shown) {
+                entry.replay_until_ns =
+                    now_ns + std::clamp(now_ns - entry.press_ns, kMinimumTapNs, kDelayNs);
+            }
+            entry.down = down;
+            if (!down) {
+                entry.cancelled = false;
+            }
+            if (down && !entry.cancelled && now_ns - entry.press_ns >= kDelayNs) {
+                entry.shown = true;
+            }
+            if ((down && entry.shown) || now_ns < entry.replay_until_ns) {
+                visible |= entry.button;
+            }
+        }
+        return visible;
+    }
+
+    void Cancel(u64 held) {
+        for (Entry& entry : entries) {
+            entry.down = (held & entry.button) != 0;
+            entry.cancelled = entry.down;
+            entry.replay_until_ns = 0;
+        }
+    }
+
+private:
+    static constexpr u64 kDelayNs = 80'000'000;
+    static constexpr u64 kMinimumTapNs = 50'000'000;
+
+    struct Entry {
+        u64 button = 0;
+        u64 press_ns = 0;
+        u64 replay_until_ns = 0;
+        bool down = false;
+        bool cancelled = false;
+        bool shown = false;
+    };
+
+    std::array<Entry, 2> entries{{{HidNpadButton_Plus}, {HidNpadButton_Minus}}};
+};
 
 struct DirectionRepeat {
     float held_time = 0.0f;
@@ -706,6 +765,8 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
     const u64 session_start_tick = armGetSystemTick();
     {
         u64 prev_held = 0;
+        std::uint64_t menu_owned_buttons = 0;
+        ChordButtonDelay chord_button_delay;
         u64 exit_chord_start_tick = 0;
 
         bool overlay_open = false;
@@ -750,6 +811,8 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
                 };
                 SwitchFrontend::UpdateLayoutEditor(state, editor_nav);
                 SwitchFrontend::UpdateInput(SwitchFrontend::InputState{});
+                menu_owned_buttons = state.buttons;
+                chord_button_delay.Cancel(held);
             }
 
             const u64 chord =
@@ -758,6 +821,8 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
                 !editor_open && !overlay_open && chord != 0 && (held & chord) == chord;
             if (chord_held) {
                 SwitchFrontend::UpdateInput(SwitchFrontend::InputState{});
+                menu_owned_buttons = state.buttons;
+                chord_button_delay.Cancel(held);
                 if (exit_chord_start_tick == 0) {
                     exit_chord_start_tick = armGetSystemTick();
                 }
@@ -791,6 +856,8 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
 
             if (overlay_open) {
                 SwitchFrontend::UpdateInput(SwitchFrontend::InputState{});
+                menu_owned_buttons = state.buttons;
+                chord_button_delay.Cancel(held);
 
                 const std::vector<SwitchFrontend::SettingRow> settings_rows =
                     SwitchFrontend::BuildPerGameSettingRows(overlay_settings);
@@ -995,6 +1062,14 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
             }
 
             if (!editor_open) {
+                menu_owned_buttons &= state.buttons;
+                const u64 visible = chord_button_delay.Apply(held, chord, armTicksToNs(now_tick));
+                for (const auto& [source, target] : button_map) {
+                    const std::uint64_t mask = SwitchFrontend::ButtonMask(target);
+                    state.buttons =
+                        (visible & source) != 0 ? state.buttons | mask : state.buttons & ~mask;
+                }
+                state.buttons &= ~menu_owned_buttons;
                 SwitchFrontend::UpdateInput(mirror_edge ? SwitchFrontend::InputState{} : state);
             }
 
