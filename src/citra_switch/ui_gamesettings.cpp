@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "citra_switch/config.h"
 #include "citra_switch/game_settings.h"
 #include "citra_switch/menu_data.h"
 #include "citra_switch/settings_model.h"
@@ -40,6 +41,7 @@ void CloseGameSettings(UiModel& model) {
     model.game_settings_was_open = false;
     CommitMenuSettingsPerGame(model.game_settings_before, model.game_settings_current);
     EndGameOverrides();
+    SaveConfig();
 }
 
 } // namespace

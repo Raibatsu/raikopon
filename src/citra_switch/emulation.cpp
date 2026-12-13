@@ -673,6 +673,7 @@ void StopRom() {
     }
     // Reverts any per-game overrides BeginGameOverrides applied, back to the global config.
     EndGameOverrides();
+    SaveConfig();
     s_paused = false;
     if (s_auto_muted) {
         Settings::values.audio_muted = false;
