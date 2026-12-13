@@ -267,64 +267,64 @@ private:
         ss << "[Core]\n";
         ss << "use_cpu_jit = " << (v.use_cpu_jit.GetValue() ? "true" : "false") << '\n';
         ss << "fastmem = " << (v.fastmem.GetValue() ? "true" : "false") << '\n';
-        ss << "cpu_clock_percentage = " << v.cpu_clock_percentage.GetValue() << '\n';
-        ss << "is_new_3ds = " << (v.is_new_3ds.GetValue() ? "true" : "false") << '\n';
+        ss << "cpu_clock_percentage = " << v.cpu_clock_percentage.GetValue(true) << '\n';
+        ss << "is_new_3ds = " << (v.is_new_3ds.GetValue(true) ? "true" : "false") << '\n';
         ss << v.plugin_loader_enabled.GetLabel() << " = "
            << (v.plugin_loader_enabled.GetValue() ? "true" : "false") << '\n';
         ss << v.allow_plugin_loader.GetLabel() << " = "
            << (v.allow_plugin_loader.GetValue() ? "true" : "false") << "\n\n";
 
         ss << "[Renderer]\n";
-        ss << "graphics_api = " << static_cast<int>(v.graphics_api.GetValue()) << '\n';
+        ss << "graphics_api = " << static_cast<int>(v.graphics_api.GetValue(true)) << '\n';
         ss << "use_gles = " << (v.use_gles.GetValue() ? "true" : "false") << '\n';
-        ss << "resolution_factor = " << v.resolution_factor.GetValue() << '\n';
-        ss << "use_vsync = " << (v.use_vsync.GetValue() ? "true" : "false") << '\n';
-        ss << "async_gpu_emulation = " << (v.async_gpu_emulation.GetValue() ? "true" : "false")
+        ss << "resolution_factor = " << v.resolution_factor.GetValue(true) << '\n';
+        ss << "use_vsync = " << (v.use_vsync.GetValue(true) ? "true" : "false") << '\n';
+        ss << "async_gpu_emulation = " << (v.async_gpu_emulation.GetValue(true) ? "true" : "false")
            << '\n';
-        ss << "strict_gpu_sync = " << (v.strict_gpu_sync.GetValue() ? "true" : "false") << '\n';
+        ss << "strict_gpu_sync = " << (v.strict_gpu_sync.GetValue(true) ? "true" : "false") << '\n';
         ss << "async_shader_compilation = "
-           << (v.async_shader_compilation.GetValue() ? "true" : "false") << '\n';
-        ss << "use_disk_shader_cache = " << (v.use_disk_shader_cache.GetValue() ? "true" : "false")
+           << (v.async_shader_compilation.GetValue(true) ? "true" : "false") << '\n';
+        ss << "use_disk_shader_cache = " << (v.use_disk_shader_cache.GetValue(true) ? "true" : "false")
            << '\n';
-        ss << "use_hw_shader = " << (v.use_hw_shader.GetValue() ? "true" : "false") << '\n';
-        ss << "use_ubershaders = " << (v.use_ubershaders.GetValue() ? "true" : "false") << '\n';
+        ss << "use_hw_shader = " << (v.use_hw_shader.GetValue(true) ? "true" : "false") << '\n';
+        ss << "use_ubershaders = " << (v.use_ubershaders.GetValue(true) ? "true" : "false") << '\n';
         ss << "disable_pipeline_fast_path = "
-           << (v.disable_pipeline_fast_path.GetValue() ? "true" : "false") << '\n';
-        ss << "skip_slow_draw = " << (v.skip_slow_draw.GetValue() ? "true" : "false") << '\n';
-        ss << "skip_texture_copy = " << (v.skip_texture_copy.GetValue() ? "true" : "false")
+           << (v.disable_pipeline_fast_path.GetValue(true) ? "true" : "false") << '\n';
+        ss << "skip_slow_draw = " << (v.skip_slow_draw.GetValue(true) ? "true" : "false") << '\n';
+        ss << "skip_texture_copy = " << (v.skip_texture_copy.GetValue(true) ? "true" : "false")
            << '\n';
-        ss << "skip_cpu_write = " << (v.skip_cpu_write.GetValue() ? "true" : "false") << '\n';
-        ss << "enable_compile_boost = " << (v.enable_compile_boost.GetValue() ? "true" : "false")
+        ss << "skip_cpu_write = " << (v.skip_cpu_write.GetValue(true) ? "true" : "false") << '\n';
+        ss << "enable_compile_boost = " << (v.enable_compile_boost.GetValue(true) ? "true" : "false")
            << '\n';
         ss << "enable_gpu_frame_log = "
            << (v.enable_gpu_frame_log.GetValue() ? "true" : "false") << '\n';
-        ss << "show_fps = " << (v.show_fps.GetValue() ? "true" : "false") << '\n';
+        ss << "show_fps = " << (v.show_fps.GetValue(true) ? "true" : "false") << '\n';
         ss << "show_shader_compile_progress = "
            << (v.show_shader_compile_progress.GetValue() ? "true" : "false") << '\n';
         ss << "use_shader_jit = " << (v.use_shader_jit.GetValue() ? "true" : "false") << '\n';
-        ss << "texture_filter = " << static_cast<int>(v.texture_filter.GetValue()) << '\n';
-        ss << "use_integer_scaling = " << (v.use_integer_scaling.GetValue() ? "true" : "false")
+        ss << "texture_filter = " << static_cast<int>(v.texture_filter.GetValue(true)) << '\n';
+        ss << "use_integer_scaling = " << (v.use_integer_scaling.GetValue(true) ? "true" : "false")
            << '\n';
-        ss << "filter_mode = " << (v.filter_mode.GetValue() ? "true" : "false") << '\n';
-        ss << "render_3d = " << static_cast<int>(v.render_3d.GetValue()) << '\n';
-        ss << "factor_3d = " << v.factor_3d.GetValue() << '\n';
-        ss << "swap_eyes_3d = " << (v.swap_eyes_3d.GetValue() ? "true" : "false") << '\n';
-        ss << "mono_render_option = " << static_cast<int>(v.mono_render_option.GetValue()) << '\n';
+        ss << "filter_mode = " << (v.filter_mode.GetValue(true) ? "true" : "false") << '\n';
+        ss << "render_3d = " << static_cast<int>(v.render_3d.GetValue(true)) << '\n';
+        ss << "factor_3d = " << v.factor_3d.GetValue(true) << '\n';
+        ss << "swap_eyes_3d = " << (v.swap_eyes_3d.GetValue(true) ? "true" : "false") << '\n';
+        ss << "mono_render_option = " << static_cast<int>(v.mono_render_option.GetValue(true)) << '\n';
         ss << "cardboard_screen_size = " << v.cardboard_screen_size.GetValue() << '\n';
         ss << "cardboard_x_shift = " << v.cardboard_x_shift.GetValue() << '\n';
         ss << "cardboard_y_shift = " << v.cardboard_y_shift.GetValue() << '\n';
         ss << "disable_right_eye_render = "
-           << (v.disable_right_eye_render.GetValue() ? "true" : "false") << '\n';
-        ss << "top_screen_opacity = " << v.top_screen_opacity.GetValue() << '\n';
-        ss << "bottom_screen_opacity = " << v.bottom_screen_opacity.GetValue() << "\n\n";
+           << (v.disable_right_eye_render.GetValue(true) ? "true" : "false") << '\n';
+        ss << "top_screen_opacity = " << v.top_screen_opacity.GetValue(true) << '\n';
+        ss << "bottom_screen_opacity = " << v.bottom_screen_opacity.GetValue(true) << "\n\n";
 
         ss << "[Utility]\n";
-        ss << "custom_textures = " << (v.custom_textures.GetValue() ? "true" : "false") << '\n';
-        ss << "preload_textures = " << (v.preload_textures.GetValue() ? "true" : "false") << '\n';
-        ss << "dump_textures = " << (v.dump_textures.GetValue() ? "true" : "false") << "\n\n";
+        ss << "custom_textures = " << (v.custom_textures.GetValue(true) ? "true" : "false") << '\n';
+        ss << "preload_textures = " << (v.preload_textures.GetValue(true) ? "true" : "false") << '\n';
+        ss << "dump_textures = " << (v.dump_textures.GetValue(true) ? "true" : "false") << "\n\n";
 
         ss << "[System]\n";
-        ss << "region_value = " << v.region_value.GetValue() << "\n\n";
+        ss << "region_value = " << v.region_value.GetValue(true) << "\n\n";
 
         ss << "[Miscellaneous]\n";
         ss << "log_filter = " << v.log_filter.GetValue() << '\n';
