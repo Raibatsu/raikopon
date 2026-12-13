@@ -29,6 +29,12 @@ constexpr float kRowFocusDuration = 0.15f;
 constexpr float kOpenSlideDuration = 0.2f;
 constexpr float kOpenSlideDistance = 40.0f;
 
+void ApplyGameSettings(UiModel& model) {
+    CommitMenuSettingsPerGame(model.game_settings_before, model.game_settings_current);
+    model.game_settings_before = model.game_settings_current;
+    ApplyMenuSettings(model.game_settings_current);
+}
+
 void CloseGameSettings(UiModel& model) {
     model.game_settings_open = false;
     model.game_settings_was_open = false;
@@ -106,7 +112,7 @@ void UpdateGameSettings(UiModel& model, const MenuInput& input, GpuCanvas& canva
         if (input.confirm) {
             if (is_boolean) {
                 ToggleSetting(model.game_settings_current, selected_row.item);
-                SetMenuSettings(model.game_settings_current);
+                ApplyGameSettings(model);
             } else {
                 model.game_settings_row_armed = true;
             }
@@ -126,11 +132,11 @@ void UpdateGameSettings(UiModel& model, const MenuInput& input, GpuCanvas& canva
         } else {
             if (input.left) {
                 CycleSetting(model.game_settings_current, selected_row.item, -1);
-                SetMenuSettings(model.game_settings_current);
+                ApplyGameSettings(model);
             }
             if (input.right) {
                 CycleSetting(model.game_settings_current, selected_row.item, 1);
-                SetMenuSettings(model.game_settings_current);
+                ApplyGameSettings(model);
             }
         }
     }
