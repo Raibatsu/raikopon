@@ -918,9 +918,9 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
                             if (SwitchFrontend::IsBooleanSetting(row.item)) {
                                 const SwitchFrontend::MenuSettings before = overlay_settings;
                                 SwitchFrontend::ToggleSetting(overlay_settings, row.item);
+                                SwitchFrontend::CommitMenuSettingsPerGame(before, overlay_settings);
                                 SwitchFrontend::SetMenuSettings(overlay_settings);
                                 SwitchFrontend::RequestFramebufferRelayout();
-                                SwitchFrontend::CommitMenuSettingsPerGame(before, overlay_settings);
                             } else {
                                 overlay_armed = true;
                                 overlay_settings_at_arm = overlay_settings;
@@ -937,10 +937,10 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
                     if (ov_cancel || ov_confirm) {
                         overlay_armed = false;
                         if (row.item == SwitchFrontend::SettingRowResolution) {
-                            SwitchFrontend::ApplyMenuSettings(overlay_settings);
-                            SwitchFrontend::RequestFramebufferRelayout();
                             SwitchFrontend::CommitMenuSettingsPerGame(overlay_settings_at_arm,
                                                                       overlay_settings);
+                            SwitchFrontend::ApplyMenuSettings(overlay_settings);
+                            SwitchFrontend::RequestFramebufferRelayout();
                         }
                         // Persist here, once, rather than on every cycle press above
                         // (ApplyMenuSettings only applies live) - see menu_data.h's
@@ -951,9 +951,9 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
                             SwitchFrontend::CycleSetting(overlay_settings, row.item, -1);
                             if (row.item != SwitchFrontend::SettingRowResolution) {
                                 const SwitchFrontend::MenuSettings before = overlay_settings_at_arm;
+                                SwitchFrontend::CommitMenuSettingsPerGame(before, overlay_settings);
                                 SwitchFrontend::ApplyMenuSettings(overlay_settings);
                                 SwitchFrontend::RequestFramebufferRelayout();
-                                SwitchFrontend::CommitMenuSettingsPerGame(before, overlay_settings);
                                 overlay_settings_at_arm = overlay_settings;
                             }
                         }
@@ -961,9 +961,9 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
                             SwitchFrontend::CycleSetting(overlay_settings, row.item, 1);
                             if (row.item != SwitchFrontend::SettingRowResolution) {
                                 const SwitchFrontend::MenuSettings before = overlay_settings_at_arm;
+                                SwitchFrontend::CommitMenuSettingsPerGame(before, overlay_settings);
                                 SwitchFrontend::ApplyMenuSettings(overlay_settings);
                                 SwitchFrontend::RequestFramebufferRelayout();
-                                SwitchFrontend::CommitMenuSettingsPerGame(before, overlay_settings);
                                 overlay_settings_at_arm = overlay_settings;
                             }
                         }
