@@ -54,4 +54,6 @@ bool IsOpen();
 void SetHoldProgress(float progress);
 float GetHoldProgress();
 
+bool ConsumeRedrawRequest();
+
 } // namespace Common::IngameOverlay

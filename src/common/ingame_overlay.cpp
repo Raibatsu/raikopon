@@ -15,13 +15,20 @@ std::mutex s_mutex;
 State s_state;
 std::atomic<bool> s_open{false};
 std::atomic<float> s_hold_progress{0.0f};
+std::atomic<bool> s_redraw_requested{false};
 
 } // namespace
 
 void SetState(State state) {
-    s_open.store(state.open, std::memory_order_relaxed);
-    std::scoped_lock lock{s_mutex};
-    s_state = std::move(state);
+    const bool open = state.open;
+    const bool was_open = s_open.exchange(open, std::memory_order_relaxed);
+    {
+        std::scoped_lock lock{s_mutex};
+        s_state = std::move(state);
+    }
+    if (was_open != open) {
+        s_redraw_requested.store(true, std::memory_order_release);
+    }
 }
 
 State GetState() {
@@ -34,11 +41,17 @@ bool IsOpen() {
 }
 
 void SetHoldProgress(float progress) {
-    s_hold_progress.store(progress, std::memory_order_relaxed);
+    if (s_hold_progress.exchange(progress, std::memory_order_relaxed) != progress) {
+        s_redraw_requested.store(true, std::memory_order_release);
+    }
 }
 
 float GetHoldProgress() {
     return s_hold_progress.load(std::memory_order_relaxed);
+}
+
+bool ConsumeRedrawRequest() {
+    return s_redraw_requested.exchange(false, std::memory_order_acquire);
 }
 
 } // namespace Common::IngameOverlay
