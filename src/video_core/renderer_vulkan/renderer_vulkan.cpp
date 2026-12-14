@@ -290,9 +290,10 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
     // toggling one of those without also triggering a relayout (nothing else in the frame changed)
     // used to just sit unpresented until some other action happened to also call
     // RequestFramebufferRelayout().
+    const bool overlay_redraw = Common::IngameOverlay::ConsumeRedrawRequest();
     if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
-        Core::PerfStats::game_frames_updated || Common::IngameOverlay::IsOpen() ||
-        VideoCore::IsLayoutEditorVisible()) {
+        Core::PerfStats::game_frames_updated || overlay_redraw ||
+        Common::IngameOverlay::IsOpen() || VideoCore::IsLayoutEditorVisible()) {
         Frame* frame = window.GetRenderFrame();
 
         if (layout.width != frame->width || layout.height != frame->height) {
