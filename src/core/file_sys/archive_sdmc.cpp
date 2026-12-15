@@ -3,12 +3,14 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
+#include <cstring>
 #include <memory>
 #include "common/archives.h"
 #include "common/error.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
+#include "core/file_sys/archive_ncch.h"
 #include "core/file_sys/archive_sdmc.h"
 #include "core/file_sys/disk_archive.h"
 #include "core/file_sys/errors.h"
@@ -42,6 +44,27 @@ public:
 
     SERIALIZE_DELAY_GENERATOR
 };
+
+static std::unique_ptr<FileBackend> OpenPlaceholderDspFirmware(const Path& path,
+                                                               const Mode& mode) {
+    if (mode.write_flag || mode.create_flag || path.AsString() != "/3ds/dspfirm.cdc" ||
+        Settings::values.audio_emulation.GetValue() != Settings::AudioEmulation::HLE) {
+        return nullptr;
+    }
+
+    constexpr std::size_t component_size = 0x400;
+    constexpr std::size_t magic_offset = 0x100;
+    constexpr std::size_t size_offset = 0x104;
+    const u32 encoded_size = static_cast<u32>(component_size);
+
+    std::vector<u8> component(component_size);
+    std::memcpy(component.data() + magic_offset, "DSP1", 4);
+    std::memcpy(component.data() + size_offset, &encoded_size, sizeof(encoded_size));
+
+    LOG_INFO(Service_FS, "No dspfirm.cdc on the SD card, providing a placeholder for HLE audio");
+    return std::make_unique<NCCHFile>(std::move(component),
+                                      std::make_unique<SDMCDelayGenerator>());
+}
 
 ResultVal<std::unique_ptr<FileBackend>> SDMCArchive::OpenFile(const Path& path, const Mode& mode,
                                                               u32 attributes) {
@@ -82,6 +105,10 @@ ResultVal<std::unique_ptr<FileBackend>> SDMCArchive::OpenFileBase(const Path& pa
         LOG_CRITICAL(Service_FS, "(unreachable) Invalid mount point {}", mount_point);
         return ResultNotFound;
     case PathParser::PathNotFound:
+        if (auto placeholder = OpenPlaceholderDspFirmware(path, mode)) {
+            return placeholder;
+        }
+        [[fallthrough]];
     case PathParser::FileInPath:
         LOG_DEBUG(Service_FS, "Path not found {}", full_path);
         return ResultNotFound;
@@ -89,6 +116,9 @@ ResultVal<std::unique_ptr<FileBackend>> SDMCArchive::OpenFileBase(const Path& pa
         LOG_DEBUG(Service_FS, "{} is not a file", full_path);
         return ResultUnexpectedFileOrDirectorySdmc;
     case PathParser::NotFound:
+        if (auto placeholder = OpenPlaceholderDspFirmware(path, mode)) {
+            return placeholder;
+        }
         if (!mode.create_flag) {
             LOG_DEBUG(Service_FS, "Non-existing file {} can't be open without mode create.",
                       full_path);
