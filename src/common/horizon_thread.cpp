@@ -7,6 +7,7 @@
 
 #ifdef __SWITCH__
 #include <bit>
+#include <malloc.h>
 
 // Hand-declared rather than including <switch.h>: that header's own `u128` typedef
 // (__uint128_t) conflicts with common_types.h's (std::array<uint64_t, 2>), and this file needs
@@ -139,6 +140,10 @@ std::uint64_t GetUsedMemorySize() {
     return size;
 }
 
+std::uint64_t GetHeapInUseSize() {
+    return mallinfo().uordblks;
+}
+
 #else
 
 bool PinCurrentThread(std::uint32_t) {
@@ -170,6 +175,10 @@ std::uint64_t GetTotalMemorySize() {
 }
 
 std::uint64_t GetUsedMemorySize() {
+    return 0;
+}
+
+std::uint64_t GetHeapInUseSize() {
     return 0;
 }
 

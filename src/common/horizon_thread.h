@@ -39,4 +39,6 @@ std::uint64_t GetTotalMemorySize();
 
 std::uint64_t GetUsedMemorySize();
 
+std::uint64_t GetHeapInUseSize();
+
 } // namespace Common::Horizon
