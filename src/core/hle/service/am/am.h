@@ -728,6 +728,8 @@ public:
          */
         void NeedsCleanup(Kernel::HLERequestContext& ctx);
 
+        void GetTwlArchiveResourceInfo(Kernel::HLERequestContext& ctx);
+
         /**
          * AM::DoCleanup service function
          *  Inputs:

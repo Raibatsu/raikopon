@@ -3076,6 +3076,22 @@ void Module::Interface::GetImportContentContexts(Kernel::HLERequestContext& ctx)
     GetImportContentContextsImpl(rp, list_count, title_id, media_type);
 }
 
+void Module::Interface::GetTwlArchiveResourceInfo(Kernel::HLERequestContext& ctx) {
+    IPC::RequestParser rp(ctx);
+
+    constexpr u64 twl_total_capacity = 0x08000000;
+    constexpr u64 twl_free_space = 0x08000000;
+
+    IPC::RequestBuilder rb = rp.MakeBuilder(9, 0);
+    rb.Push(ResultSuccess);
+    rb.Push<u64>(twl_total_capacity);
+    rb.Push<u64>(twl_free_space);
+    rb.Push<u64>(twl_total_capacity);
+    rb.Push<u64>(twl_free_space);
+
+    LOG_WARNING(Service_AM, "(STUBBED) called");
+}
+
 void Module::Interface::NeedsCleanup(Kernel::HLERequestContext& ctx) {
     IPC::RequestParser rp(ctx);
     const auto media_type = rp.Pop<u8>();

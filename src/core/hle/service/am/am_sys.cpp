@@ -41,7 +41,7 @@ AM_SYS::AM_SYS(std::shared_ptr<Module> am) : Module::Interface(std::move(am), "a
         {0x001D, nullptr, "DeleteAllTwlUserPrograms"},
         {0x001E, nullptr, "ReadTwlBackupInfo"},
         {0x001F, nullptr, "DeleteAllExpiredUserPrograms"},
-        {0x0020, nullptr, "GetTwlArchiveResourceInfo"},
+        {0x0020, &AM_SYS::GetTwlArchiveResourceInfo, "GetTwlArchiveResourceInfo"},
         {0x0021, &AM_SYS::GetPersonalizedTicketInfoList, "GetPersonalizedTicketInfoList"},
         {0x0022, nullptr, "DeleteAllImportContextsFiltered"},
         {0x0023, &AM_SYS::GetNumImportTitleContextsFiltered, "GetNumImportTitleContextsFiltered"},
