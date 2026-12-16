@@ -520,8 +520,8 @@ std::vector<std::shared_ptr<CheatBase>> GatewayCheat::LoadFile(const std::string
             if (!cheat_lines.empty()) {
                 cheats.push_back(std::make_shared<GatewayCheat>(name, cheat_lines, comments));
                 cheats.back()->SetEnabled(enabled);
-                enabled = false;
             }
+            enabled = false;
             name = line.substr(1, line.length() - 2);
             cheat_lines.clear();
             comments.erase();
