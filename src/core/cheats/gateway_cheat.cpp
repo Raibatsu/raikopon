@@ -154,6 +154,13 @@ static inline void PatchOp(const GatewayCheat::CheatLine& line, State& state, Co
     }
     u32 num_bytes = line.value;
     u32 addr = line.address + state.offset;
+    const std::size_t patch_lines = (static_cast<std::size_t>(num_bytes) + 7) / 8;
+    if (patch_lines >= cheat_lines.size() - state.current_line_nr) {
+        LOG_ERROR(Core_Cheats, "Patch of {} bytes at {:08X} has too few data lines", num_bytes,
+                  addr);
+        state.current_line_nr = cheat_lines.size();
+        return;
+    }
     system.InvalidateCacheRange(addr, num_bytes);
 
     bool first = true;
