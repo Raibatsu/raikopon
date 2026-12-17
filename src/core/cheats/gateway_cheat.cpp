@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <functional>
@@ -489,6 +490,23 @@ std::string GatewayCheat::ToString() const {
     }
     result += GetCode() + '\n';
     return result;
+}
+
+std::optional<std::string> GatewayCheat::NormalizeLine(const std::string& line) {
+    std::string digits;
+    for (const char c : line) {
+        if (std::isspace(static_cast<unsigned char>(c))) {
+            continue;
+        }
+        if (!std::isxdigit(static_cast<unsigned char>(c))) {
+            return std::nullopt;
+        }
+        digits += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    if (digits.size() != 16) {
+        return std::nullopt;
+    }
+    return digits.substr(0, 8) + ' ' + digits.substr(8);
 }
 
 std::vector<std::shared_ptr<CheatBase>> GatewayCheat::LoadFile(const std::string& filepath) {

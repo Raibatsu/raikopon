@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "common/common_types.h"
 #include "core/cheats/cheat_base.h"
@@ -69,6 +70,8 @@ public:
     std::string GetType() const override;
     std::string GetCode() const override;
     std::string ToString() const override;
+
+    static std::optional<std::string> NormalizeLine(const std::string& line);
 
     /// Gateway cheats look like:
     ///     [Name]
