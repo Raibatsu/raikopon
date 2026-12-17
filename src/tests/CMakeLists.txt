@@ -3,6 +3,7 @@ add_executable(tests
     common/file_util.cpp
     common/param_package.cpp
     common/slot_vector.cpp
+    core/cheats/gateway_cheat.cpp
     core/core_timing.cpp
     core/file_sys/path_parser.cpp
     core/frontend/framebuffer_layout.cpp
