@@ -24,6 +24,7 @@
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "common/shader_compile_stats.h"
+#include "core/cheats/cheats.h"
 #include "core/core.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/hle/kernel/kernel.h"
@@ -315,6 +316,7 @@ void EmuThread(std::string path) {
                 system.InsertCartridge(GetInsertedCartridge());
             }
 
+            system.CheatEngine().UnloadCheatFile();
             const Core::System::ResultStatus load_result = system.Load(*window, path);
             if (load_result != Core::System::ResultStatus::Success) {
                 s_artic_disconnected =

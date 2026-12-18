@@ -78,6 +78,12 @@ void CheatEngine::SaveCheatFile(u64 title_id) const {
     }
 }
 
+void CheatEngine::UnloadCheatFile() {
+    std::unique_lock lock{cheats_list_mutex};
+    loaded_title_id.reset();
+    cheats_list.clear();
+}
+
 void CheatEngine::LoadCheatFile(u64 title_id) {
     {
         std::unique_lock lock{cheats_list_mutex};
