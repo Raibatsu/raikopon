@@ -37,6 +37,8 @@ add_executable(citra_switch
     input.h
     layout_editor.cpp
     layout_editor.h
+    cheat_prompt.cpp
+    cheat_prompt.h
     keyboard_prompt.cpp
     keyboard_prompt.h
     library_cheats.cpp

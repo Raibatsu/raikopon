@@ -11,10 +11,9 @@
 
 #include <fmt/format.h>
 
-#include "citra_switch/keyboard_prompt.h"
-#include "citra_switch/ui_strings.h"
+#include "citra_switch/cheat_prompt.h"
+#include "citra_switch/ui_paths.h"
 #include "common/file_util.h"
-#include "common/string_util.h"
 #include "core/cheats/cheat_base.h"
 #include "core/cheats/gateway_cheat.h"
 
@@ -82,48 +81,23 @@ void PersistLibraryCheats() {
 }
 
 int EditLibraryCheatFlow(int edit_index) {
-    std::string initial_name;
-    std::vector<std::string> initial_lines;
+    std::shared_ptr<Cheats::CheatBase> original;
     if (edit_index >= 0) {
-        if (edit_index >= static_cast<int>(s_cheats.size())) {
+        if (edit_index >= LibraryCheatCount()) {
             return -1;
         }
-        const Cheats::CheatBase& cheat = *s_cheats[static_cast<std::size_t>(edit_index)];
-        initial_name = cheat.GetName();
-        initial_lines = Common::SplitString(cheat.GetCode(), '\n');
-        while (!initial_lines.empty() && initial_lines.back().empty()) {
-            initial_lines.pop_back();
-        }
+        original = s_cheats[static_cast<std::size_t>(edit_index)];
     }
 
-    const std::string name =
-        PromptKeyboard(Tr("cheats.name_title"), Tr("cheats.name_guide"), initial_name, 64);
-    if (name.empty()) {
+    const std::optional<CheatDraft> draft = PromptCheat(original ? original->GetName() : "",
+                                                        original ? original->GetCode() : "");
+    if (!draft) {
         return -1;
     }
 
-    std::vector<std::string> lines;
-    for (std::size_t i = 0;; ++i) {
-        const std::string existing = i < initial_lines.size() ? initial_lines[i] : std::string{};
-        const std::string header = Tr("cheats.code_line_prefix") + std::to_string(i + 1);
-        const std::string guide =
-            existing.empty() ? Tr("cheats.guide_finish") : Tr("cheats.guide_clear");
-        const std::string line = Common::StripSpaces(PromptKeyboard(header, guide, existing, 32));
-        if (line.empty()) {
-            break;
-        }
-        lines.push_back(line);
-    }
-    if (lines.empty()) {
-        return -1;
-    }
-
-    std::string code;
-    for (const std::string& line : lines) {
-        code += line + '\n';
-    }
-
-    auto cheat = std::make_shared<Cheats::GatewayCheat>(name, code, std::string{});
+    auto cheat = std::make_shared<Cheats::GatewayCheat>(
+        draft->name, draft->code, original ? original->GetComments() : std::string{});
+    cheat->SetEnabled(original && original->IsEnabled());
     int result_index = edit_index;
     if (edit_index >= 0) {
         s_cheats[static_cast<std::size_t>(edit_index)] = std::move(cheat);

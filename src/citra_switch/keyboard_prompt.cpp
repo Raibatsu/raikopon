@@ -15,11 +15,11 @@ namespace {
 constexpr std::size_t kMinBufferSize = 1024;
 } // namespace
 
-std::string PromptKeyboard(const std::string& header, const std::string& guide,
-                           const std::string& initial, int max_len) {
+std::optional<std::string> PromptKeyboard(const std::string& header, const std::string& guide,
+                                          const std::string& initial, int max_len) {
     SwkbdConfig kbd;
     if (R_FAILED(swkbdCreate(&kbd, 0))) {
-        return initial;
+        return std::nullopt;
     }
 
     swkbdConfigMakePresetDefault(&kbd);
@@ -29,6 +29,7 @@ std::string PromptKeyboard(const std::string& header, const std::string& guide,
     }
     if (!guide.empty()) {
         swkbdConfigSetGuideText(&kbd, guide.c_str());
+        swkbdConfigSetSubText(&kbd, guide.c_str());
     }
     if (!initial.empty()) {
         swkbdConfigSetInitialText(&kbd, initial.c_str());
@@ -40,7 +41,7 @@ std::string PromptKeyboard(const std::string& header, const std::string& guide,
     swkbdClose(&kbd);
 
     if (R_FAILED(rc)) {
-        return "";
+        return std::nullopt;
     }
     return std::string(out.data());
 }

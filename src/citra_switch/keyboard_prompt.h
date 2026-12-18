@@ -4,14 +4,12 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 
 namespace SwitchFrontend {
 
-// Shows the system keyboard and returns what the user typed, or `initial` unchanged if they
-// cancel. The keyboard's Return key inserts a newline rather than submitting, so this also
-// works for multi-line input (e.g. cheat code entry).
-std::string PromptKeyboard(const std::string& header, const std::string& guide,
+std::optional<std::string> PromptKeyboard(const std::string& header, const std::string& guide,
                             const std::string& initial, int max_len);
 
 } // namespace SwitchFrontend

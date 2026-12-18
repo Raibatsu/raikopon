@@ -21,6 +21,7 @@
   "cheats.delete": "Delete",
   "cheats.edit": "Edit",
   "cheats.guide_clear": "XXXXXXXX YYYYYYYY - blank clears this line",
+  "cheats.guide_invalid": "Not a valid line - use XXXXXXXX YYYYYYYY (0-9, A-F)",
   "cheats.guide_finish": "XXXXXXXX YYYYYYYY - blank line to finish",
   "cheats.name_guide": "e.g. Infinite HP",
   "cheats.name_title": "Cheat name",
