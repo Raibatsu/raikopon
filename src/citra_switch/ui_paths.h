@@ -49,6 +49,8 @@ void ApplyRecursivePathsForTitle(std::uint64_t title_id);
 // from these paths. Safe to call even if ApplyRecursivePathsForTitle() never redirected anything.
 void RestorePathsAfterGame();
 
+std::string ResolveCheatsDirForTitle(std::uint64_t title_id);
+
 // Names of the subfolders directly under this title's mods/{title_id}/ folder (resolved the same
 // way ApplyRecursivePathsForTitle() resolves it, honoring the Mods "include subfolders" toggle).
 // Each one is treated as an individually-toggleable mod by the Game Details Mods screen - empty

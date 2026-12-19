@@ -14,8 +14,6 @@
 // "whatever's currently running".
 namespace SwitchFrontend {
 
-// Loads (or reloads, if a different title_id than last time) the cheat file for `title_id` into
-// memory. Safe to call every frame - a no-op once already loaded for this title_id.
 void LoadLibraryCheats(std::uint64_t title_id);
 
 int LibraryCheatCount();

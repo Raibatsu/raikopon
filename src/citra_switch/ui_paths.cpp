@@ -688,14 +688,10 @@ void ApplySavedStorageOverride() {
 }
 
 void ApplyRecursivePathsForTitle(std::uint64_t title_id) {
-    const PathOverrides& overrides = GetOverrides();
-
     s_base_cheats_dir = FileUtil::GetUserPath(FileUtil::UserPath::CheatsDir);
-    if (overrides.cheats_recursive) {
-        std::string root;
-        if (FindCheatsRoot(s_base_cheats_dir, title_id, 0, root) && root != s_base_cheats_dir) {
-            FileUtil::UpdateUserPath(FileUtil::UserPath::CheatsDir, root);
-        }
+    const std::string cheats_dir = ResolveCheatsDirForTitle(title_id);
+    if (cheats_dir != s_base_cheats_dir) {
+        FileUtil::UpdateUserPath(FileUtil::UserPath::CheatsDir, cheats_dir);
     }
 
     s_base_mods_dir = FileUtil::GetUserPath(FileUtil::UserPath::LoadDir);
@@ -729,6 +725,15 @@ void RestorePathsAfterGame() {
         FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, s_base_mods_dir);
         s_base_mods_dir.clear();
     }
+}
+
+std::string ResolveCheatsDirForTitle(std::uint64_t title_id) {
+    const std::string base = FileUtil::GetUserPath(FileUtil::UserPath::CheatsDir);
+    if (!GetOverrides().cheats_recursive) {
+        return base;
+    }
+    std::string root;
+    return FindCheatsRoot(base, title_id, 0, root) ? root : base;
 }
 
 std::vector<std::string> DiscoverTitleMods(std::uint64_t title_id) {

@@ -23,20 +23,19 @@ namespace {
 
 std::optional<std::uint64_t> s_loaded_title_id;
 std::vector<std::shared_ptr<Cheats::CheatBase>> s_cheats;
+std::string s_cheat_dir;
 bool s_dirty = false;
 
 std::string CheatFilePath(std::uint64_t title_id) {
-    const std::string cheat_dir = FileUtil::GetUserPath(FileUtil::UserPath::CheatsDir);
-    return fmt::format("{}{:016X}.txt", cheat_dir, title_id);
+    return fmt::format("{}{:016X}.txt", s_cheat_dir, title_id);
 }
 
 } // namespace
 
 void LoadLibraryCheats(std::uint64_t title_id) {
-    if (s_loaded_title_id.has_value() && *s_loaded_title_id == title_id) {
-        return;
-    }
+    PersistLibraryCheats();
     s_loaded_title_id = title_id;
+    s_cheat_dir = ResolveCheatsDirForTitle(title_id);
     s_cheats = Cheats::GatewayCheat::LoadFile(CheatFilePath(title_id));
     s_dirty = false;
 }
@@ -69,9 +68,8 @@ void PersistLibraryCheats() {
     if (!s_dirty || !s_loaded_title_id.has_value()) {
         return;
     }
-    const std::string cheat_dir = FileUtil::GetUserPath(FileUtil::UserPath::CheatsDir);
-    if (!FileUtil::IsDirectory(cheat_dir)) {
-        FileUtil::CreateDir(cheat_dir);
+    if (!FileUtil::IsDirectory(s_cheat_dir)) {
+        FileUtil::CreateFullPath(s_cheat_dir);
     }
     const std::string filepath = CheatFilePath(*s_loaded_title_id);
     FileUtil::IOFile file(filepath, "w");
