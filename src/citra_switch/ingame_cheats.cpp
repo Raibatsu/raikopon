@@ -64,6 +64,7 @@ void ToggleCheat(int index) {
     }
     cheats[index]->SetEnabled(!cheats[index]->IsEnabled());
     s_dirty = true;
+    PersistCheats();
 }
 
 void PersistCheats() {
@@ -111,6 +112,7 @@ int EditCheatFlow(int edit_index) {
         engine->AddCheat(std::move(cheat));
     }
     s_dirty = true;
+    PersistCheats();
     return result_index;
 }
 
@@ -124,6 +126,7 @@ int DeleteCheatFlow(int index) {
     }
     engine->RemoveCheat(static_cast<std::size_t>(index));
     s_dirty = true;
+    PersistCheats();
     return index;
 }
 

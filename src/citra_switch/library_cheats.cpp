@@ -62,6 +62,7 @@ void ToggleLibraryCheat(int index) {
     Cheats::CheatBase& cheat = *s_cheats[static_cast<std::size_t>(index)];
     cheat.SetEnabled(!cheat.IsEnabled());
     s_dirty = true;
+    PersistLibraryCheats();
 }
 
 void PersistLibraryCheats() {
@@ -106,6 +107,7 @@ int EditLibraryCheatFlow(int edit_index) {
         s_cheats.push_back(std::move(cheat));
     }
     s_dirty = true;
+    PersistLibraryCheats();
     return result_index;
 }
 
@@ -115,6 +117,7 @@ int DeleteLibraryCheatFlow(int index) {
     }
     s_cheats.erase(s_cheats.begin() + index);
     s_dirty = true;
+    PersistLibraryCheats();
     return index;
 }
 
