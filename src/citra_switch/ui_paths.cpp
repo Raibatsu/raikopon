@@ -20,6 +20,7 @@
 #include "citra_switch/ui_theme.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
+#include "common/mod_merge.h"
 #include "common/string_util.h"
 
 #include <fmt/format.h>
@@ -76,11 +77,7 @@ struct PathOverrides {
 bool s_overrides_loaded = false;
 PathOverrides s_overrides;
 
-// Captured by ApplyRecursivePathsForTitle() right before it (maybe) redirects CheatsDir/LoadDir,
-// so RestorePathsAfterGame() can put back exactly what was active - whether that was the true
-// engine default or a manually-picked Paths tab override. Empty when no session is mid-redirect.
 std::string s_base_cheats_dir;
-std::string s_base_mods_dir;
 
 bool IsHiddenName(const std::string& name) {
     return name.empty() || name.front() == '.';
@@ -201,41 +198,12 @@ std::string ModTogglesFile(std::uint64_t title_id) {
                        FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir), title_id);
 }
 
-std::string ModMergeRoot() {
-    return FileUtil::GetUserPath(FileUtil::UserPath::CacheDir) + "mod_merge/";
+std::string TitleModsDir(const std::string& root, std::uint64_t title_id) {
+    return fmt::format("{}mods/{:016X}/", root, title_id);
 }
 
-// Merges each of `enabled_mods` (subfolders of `physical_mods_dir`, in priority order - earlier
-// entries win file conflicts, matching FileUtil::CopyDir's own "skip if already present" rule)
-// into a cached staging copy under CacheDir, reusing it unchanged if the exact enabled set
-// already matches what was merged there last time (the common case - most boots don't follow a
-// toggle change). Returns the LoadDir-equivalent to use for this boot so core's fixed
-// "mods/{title_id}/" lookup resolves to the merged result.
-std::string BuildModMergeStaging(std::uint64_t title_id, const std::string& physical_mods_dir,
-                                 const std::vector<std::string>& enabled_mods) {
-    const std::string merge_root = ModMergeRoot();
-    const std::string staging_dir = fmt::format("{}mods/{:016X}/", merge_root, title_id);
-    const std::string marker_path = staging_dir + ".merged_mods";
-
-    std::string signature;
-    for (const std::string& name : enabled_mods) {
-        signature += name + "\n";
-    }
-
-    std::string existing_marker;
-    if (FileUtil::IsDirectory(staging_dir) &&
-        FileUtil::ReadFileToString(true, marker_path, existing_marker) &&
-        existing_marker == signature) {
-        return merge_root;
-    }
-
-    FileUtil::DeleteDirRecursively(staging_dir);
-    FileUtil::CreateFullPath(staging_dir);
-    for (const std::string& name : enabled_mods) {
-        FileUtil::CopyDir(physical_mods_dir + name + "/", staging_dir);
-    }
-    FileUtil::WriteStringToFile(true, marker_path, signature);
-    return merge_root;
+std::string ModMergeRoot() {
+    return FileUtil::GetUserPath(FileUtil::UserPath::CacheDir) + "mod_merge/";
 }
 
 void SaveOverrides() {
@@ -694,26 +662,26 @@ void ApplyRecursivePathsForTitle(std::uint64_t title_id) {
         FileUtil::UpdateUserPath(FileUtil::UserPath::CheatsDir, cheats_dir);
     }
 
-    s_base_mods_dir = FileUtil::GetUserPath(FileUtil::UserPath::LoadDir);
+    const std::vector<std::string> disabled = GetDisabledMods(title_id);
     const std::string mods_base = ResolveModsLoadDirForTitle(title_id);
-    const std::string physical_mods_dir = fmt::format("{}mods/{:016X}/", mods_base, title_id);
-    std::vector<std::string> mod_names;
-    for (const DirEntry& entry : ListSubdirectories(physical_mods_dir)) {
-        mod_names.push_back(entry.name);
+    const std::string title_mods_dir = TitleModsDir(mods_base, title_id);
+    const std::vector<std::string> mod_names = Common::ModMerge::ListNamedMods(title_mods_dir);
+    if (mod_names.empty()) {
+        FileUtil::SetModsRoot(mods_base);
+        return;
     }
-    if (!mod_names.empty()) {
-        const std::vector<std::string> disabled = GetDisabledMods(title_id);
-        std::vector<std::string> enabled;
-        for (const std::string& name : mod_names) {
-            if (std::find(disabled.begin(), disabled.end(), name) == disabled.end()) {
-                enabled.push_back(name);
-            }
+    std::vector<std::string> enabled;
+    for (const std::string& name : mod_names) {
+        if (std::find(disabled.begin(), disabled.end(), name) == disabled.end()) {
+            enabled.push_back(name);
         }
-        FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir,
-                                 BuildModMergeStaging(title_id, physical_mods_dir, enabled));
-    } else if (mods_base != s_base_mods_dir) {
-        FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, mods_base);
     }
+    const std::string merge_root = ModMergeRoot();
+    if (!Common::ModMerge::BuildStaging(title_mods_dir, enabled,
+                                        TitleModsDir(merge_root, title_id))) {
+        LOG_ERROR(Config, "Some mod files for {:016X} could not be staged", title_id);
+    }
+    FileUtil::SetModsRoot(merge_root);
 }
 
 void RestorePathsAfterGame() {
@@ -721,10 +689,7 @@ void RestorePathsAfterGame() {
         FileUtil::UpdateUserPath(FileUtil::UserPath::CheatsDir, s_base_cheats_dir);
         s_base_cheats_dir.clear();
     }
-    if (!s_base_mods_dir.empty()) {
-        FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, s_base_mods_dir);
-        s_base_mods_dir.clear();
-    }
+    FileUtil::SetModsRoot("");
 }
 
 std::string ResolveCheatsDirForTitle(std::uint64_t title_id) {
@@ -737,13 +702,8 @@ std::string ResolveCheatsDirForTitle(std::uint64_t title_id) {
 }
 
 std::vector<std::string> DiscoverTitleMods(std::uint64_t title_id) {
-    const std::string mods_base = ResolveModsLoadDirForTitle(title_id);
-    const std::string physical_mods_dir = fmt::format("{}mods/{:016X}/", mods_base, title_id);
-    std::vector<std::string> names;
-    for (const DirEntry& entry : ListSubdirectories(physical_mods_dir)) {
-        names.push_back(entry.name);
-    }
-    return names;
+    return Common::ModMerge::ListNamedMods(
+        TitleModsDir(ResolveModsLoadDirForTitle(title_id), title_id));
 }
 
 std::vector<std::string> GetDisabledMods(std::uint64_t title_id) {

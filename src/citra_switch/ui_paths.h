@@ -34,13 +34,6 @@ void ApplySavedStorageOverride();
 // fixed "<dir>{title_id}.txt" lookup resolves there. Leaves the dir alone if nothing matches
 // anywhere (a brand-new cheat then still saves to the top level).
 //
-// For Mods: resolves this title's mods/{title_id}/ folder the same way (if the toggle is on),
-// then checks whether it contains named subfolders - see DiscoverTitleMods() below. If it does,
-// each enabled one (GetDisabledMods()) is merged into a staging copy and
-// FileUtil::UserPath::LoadDir is redirected there instead, so core loads only the enabled subset.
-// If there are no subfolders (flat/legacy mods, or none at all), just redirects LoadDir like
-// Cheats does above - no merge, no staging, existing setups are unaffected.
-//
 // Call right before booting a title; pair with RestorePathsAfterGame() once that session ends.
 void ApplyRecursivePathsForTitle(std::uint64_t title_id);
 
