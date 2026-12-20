@@ -58,6 +58,8 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
     logging/types.h
     math_util.cpp
     math_util.h
+    mod_merge.cpp
+    mod_merge.h
     memory_detect.cpp
     memory_detect.h
     memory_ref.h
