@@ -938,6 +938,7 @@ const std::string GetHomeDirectory() {
 namespace {
 std::unordered_map<UserPath, std::string> g_paths;
 std::unordered_map<UserPath, std::string> g_default_paths;
+std::string g_mods_root;
 } // namespace
 
 void SetUserPath(const std::string& path) {
@@ -1094,6 +1095,14 @@ const std::string& GetUserPath(UserPath path) {
     if (g_paths.empty())
         SetUserPath();
     return g_paths[path];
+}
+
+const std::string& GetModsRoot() {
+    return g_mods_root.empty() ? GetUserPath(UserPath::LoadDir) : g_mods_root;
+}
+
+void SetModsRoot(const std::string& path) {
+    g_mods_root = path;
 }
 
 const std::string& GetDefaultUserPath(UserPath path) {
