@@ -1,6 +1,7 @@
 add_executable(tests
     common/bit_field.cpp
     common/file_util.cpp
+    common/mod_merge.cpp
     common/param_package.cpp
     common/slot_vector.cpp
     core/cheats/gateway_cheat.cpp
