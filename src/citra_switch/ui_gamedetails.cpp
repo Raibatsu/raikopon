@@ -734,6 +734,7 @@ void UpdateGameDetails(UiModel& model, const MenuInput& input, GpuCanvas& canvas
         model.cheats_program_id = entry.program_id;
         model.cheats_title = entry.title;
         model.cheats_row = 0;
+        model.cheats_scroll = {};
         model.cheats_open = true;
     } else if (activated_kind == kActionMods) {
         LoadTitleMods(entry.program_id);

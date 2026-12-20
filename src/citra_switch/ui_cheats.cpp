@@ -10,6 +10,7 @@
 
 #include "citra_switch/library_cheats.h"
 #include "citra_switch/ui_input_bindings.h"
+#include "citra_switch/ui_scroll.h"
 #include "citra_switch/ui_strings.h"
 #include "citra_switch/ui_theme.h"
 
@@ -90,12 +91,27 @@ void UpdateCheatsScreen(UiModel& model, const MenuInput& input, GpuCanvas& canva
         model.cheats_row = final_row_count - 1;
     }
 
-    canvas.SetClipRect(content_x, y, row_w, viewport_bottom - y);
-    float row_y = y;
+    const float viewport_h = viewport_bottom - y;
+    const float row_step = kRowHeight + kRowPadding;
+    const float selected_h = kRowHeight * kSelectedGrowth;
+    const float content_h =
+        static_cast<float>(final_row_count) * row_step - kRowPadding + selected_h - kRowHeight;
+    UpdateScroll(model.cheats_scroll, input, model.cheats_row,
+                 y + static_cast<float>(model.cheats_row) * row_step, selected_h, content_x, y, row_w,
+                 viewport_h, content_h - viewport_h);
+
+    int tapped_row = -1;
+    canvas.SetClipRect(content_x, y, row_w, viewport_h);
+    float row_y = y - model.cheats_scroll.offset;
     for (int i = 0; i < final_row_count; ++i) {
         const bool selected = i == model.cheats_row;
         const float row_h = selected ? kRowHeight * kSelectedGrowth : kRowHeight;
         if (row_y + row_h >= y && row_y <= viewport_bottom) {
+            if (input.touch_tap && input.touch_x >= content_x && input.touch_x < content_x + row_w &&
+                input.touch_y >= std::max(y, row_y) &&
+                input.touch_y < std::min(viewport_bottom, row_y + row_h)) {
+                tapped_row = i;
+            }
             if (selected) {
                 canvas.DrawQuad(content_x, row_y, row_w, row_h, palette.surface_warm);
             }
@@ -114,6 +130,15 @@ void UpdateCheatsScreen(UiModel& model, const MenuInput& input, GpuCanvas& canva
         row_y += row_h + kRowPadding;
     }
     canvas.ClearClipRect();
+
+    if (tapped_row >= 0) {
+        model.cheats_row = tapped_row;
+        if (tapped_row == 0) {
+            model.cheats_pending_edit_index = -1;
+        } else {
+            ToggleLibraryCheat(tapped_row - 1);
+        }
+    }
 }
 
 } // namespace SwitchFrontend
