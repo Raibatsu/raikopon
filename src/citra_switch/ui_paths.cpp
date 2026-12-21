@@ -127,6 +127,9 @@ bool FindModsRoot(const std::string& dir, std::uint64_t title_id, int depth, std
             if (found || IsHiddenName(name)) {
                 return !found;
             }
+            if (Common::ToLower(name) == "textures") {
+                return true;
+            }
             const std::string path = parent + name + "/";
             if (FileUtil::IsDirectory(path) && FindModsRoot(path, title_id, depth + 1, out_root)) {
                 found = true;
