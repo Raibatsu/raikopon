@@ -25,6 +25,7 @@
 #include <fmt/format.h>
 #include "common/archives.h"
 #include "common/logging/log.h"
+#include "common/mod_merge.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/file_sys/plugin_3gx.h"
@@ -130,16 +131,17 @@ void PLG_LDR::OnProcessRun(Kernel::Process& process, Kernel::KernelSystem& kerne
             FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) + "luma/plugins/";
         const std::string plugin_tid =
             plugin_root + fmt::format("{:016X}", process.codeset->program_id);
-        FileUtil::FSTEntry entry;
-        FileUtil::ScanDirectoryTree(plugin_tid, entry);
-        for (const auto& child : entry.children) {
-            if (!child.isDirectory && child.physicalName.ends_with(".3gx")) {
-                plgldr_context.is_default_path = false;
-                plgldr_context.plugin_path = child.physicalName;
-                if (plugin_loader.Load(plgldr_context, process, kernel, *this) ==
-                    Loader::ResultStatus::Success) {
-                    return;
-                }
+        for (const auto& name : Common::ModMerge::ListPlugins(plugin_tid + "/")) {
+            if (Common::ModMerge::IsPluginDisabled(name)) {
+                LOG_INFO(Service_PLGLDR, "Plugin {} is turned off for this title", name);
+                continue;
+            }
+            plgldr_context.is_default_path = false;
+            plgldr_context.plugin_path = plugin_tid + "/" + name;
+            FileSys::Plugin3GXLoader title_plugin_loader;
+            if (title_plugin_loader.Load(plgldr_context, process, kernel, *this) ==
+                Loader::ResultStatus::Success) {
+                return;
             }
         }
 
