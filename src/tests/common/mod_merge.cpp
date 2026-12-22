@@ -80,3 +80,22 @@ TEST_CASE("Named mods are staged with the first one winning", "[common][mods]") 
     REQUIRE(dir.Get("out/romfs/same.bin") == "loose");
     REQUIRE(dir.Get("out/exefs/code.ips") == "<missing>");
 }
+
+TEST_CASE("Plugins are listed by name and can be turned off", "[common][mods]") {
+    const auto root = std::filesystem::temp_directory_path() / "azahar_plugin_list_test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "folder.3gx");
+    for (const char* name : {"b.3gx", "A.3GX", "._b.3gx", "notes.txt"}) {
+        std::ofstream(root / name) << "x";
+    }
+    REQUIRE(Common::ModMerge::ListPlugins(root.string() + "/") ==
+            std::vector<std::string>{"A.3GX", "b.3gx"});
+    REQUIRE(Common::ModMerge::ListPlugins(root.string() + "/missing/").empty());
+
+    Common::ModMerge::SetDisabledPlugins({"b.3gx"});
+    REQUIRE(Common::ModMerge::IsPluginDisabled("b.3gx"));
+    REQUIRE_FALSE(Common::ModMerge::IsPluginDisabled("A.3GX"));
+    Common::ModMerge::SetDisabledPlugins({});
+    REQUIRE_FALSE(Common::ModMerge::IsPluginDisabled("b.3gx"));
+    std::filesystem::remove_all(root);
+}

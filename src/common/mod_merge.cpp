@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <mutex>
 #include <string_view>
 #include <unordered_set>
 #include <sys/stat.h>
@@ -16,6 +17,9 @@
 namespace Common::ModMerge {
 
 namespace {
+
+std::mutex s_plugins_mutex;
+std::vector<std::string> s_disabled_plugins;
 
 constexpr int kMaxDepth = 32;
 constexpr std::string_view kMarkerName = ".merged_mods";
@@ -95,6 +99,33 @@ std::vector<std::string> ListNamedMods(const std::string& title_mods_dir) {
         return Common::ToLower(a) < Common::ToLower(b);
     });
     return names;
+}
+
+std::vector<std::string> ListPlugins(const std::string& title_plugins_dir) {
+    std::vector<std::string> names;
+    FileUtil::ForeachDirectoryEntry(
+        nullptr, title_plugins_dir, [&](u64*, const std::string& parent, const std::string& name) {
+            if (!IsHidden(name) && Common::ToLower(name).ends_with(".3gx") &&
+                !FileUtil::IsDirectory(parent + name)) {
+                names.push_back(name);
+            }
+            return true;
+        });
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        return Common::ToLower(a) < Common::ToLower(b);
+    });
+    return names;
+}
+
+void SetDisabledPlugins(std::vector<std::string> names) {
+    std::scoped_lock lock{s_plugins_mutex};
+    s_disabled_plugins = std::move(names);
+}
+
+bool IsPluginDisabled(const std::string& name) {
+    std::scoped_lock lock{s_plugins_mutex};
+    return std::find(s_disabled_plugins.begin(), s_disabled_plugins.end(), name) !=
+           s_disabled_plugins.end();
 }
 
 bool BuildStaging(const std::string& title_mods_dir, const std::vector<std::string>& enabled_mods,

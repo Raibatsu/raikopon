@@ -13,6 +13,12 @@ bool IsModContentFolder(const std::string& name);
 
 std::vector<std::string> ListNamedMods(const std::string& title_mods_dir);
 
+std::vector<std::string> ListPlugins(const std::string& title_plugins_dir);
+
+void SetDisabledPlugins(std::vector<std::string> names);
+
+bool IsPluginDisabled(const std::string& name);
+
 bool BuildStaging(const std::string& title_mods_dir, const std::vector<std::string>& enabled_mods,
                   const std::string& staging_dir);
 
