@@ -270,6 +270,7 @@ void ResetTarget(UiModel& model, PathsBrowseTarget target) {
         break;
     default:
         overrides.sdmc_recursive = true;
+        model.games_scanned = false;
         break;
     }
     SaveOverrides();
@@ -358,6 +359,9 @@ void ApplyChosenFolder(UiModel& model) {
     } else {
         ApplyOverrideDir(model.paths_browse_target, chosen);
         SetOverride(model.paths_browse_target, chosen);
+        if (model.paths_browse_target == PathsBrowseTarget::SdCard) {
+            model.games_scanned = false;
+        }
     }
     model.paths_browse_open = false;
     model.paths_browse_listed = false;
