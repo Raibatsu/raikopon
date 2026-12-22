@@ -27,9 +27,7 @@ bool s_dirty = false;
 } // namespace
 
 void LoadTitleMods(std::uint64_t title_id) {
-    if (s_loaded_title_id.has_value() && *s_loaded_title_id == title_id) {
-        return;
-    }
+    PersistTitleMods();
     s_loaded_title_id = title_id;
     s_dirty = false;
 
@@ -63,6 +61,7 @@ void ToggleMod(int index) {
     ModEntry& mod = s_mods[static_cast<std::size_t>(index)];
     mod.enabled = !mod.enabled;
     s_dirty = true;
+    PersistTitleMods();
 }
 
 void PersistTitleMods() {

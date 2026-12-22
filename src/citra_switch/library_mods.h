@@ -9,9 +9,6 @@
 
 namespace SwitchFrontend {
 
-// Loads this title's mod subfolder list (ui_paths.h's DiscoverTitleMods) plus its persisted
-// enable/disable state - call before using ModCount()/ModName()/ModEnabled(). A no-op if this
-// title is already loaded, mirroring library_cheats.h's LoadLibraryCheats.
 void LoadTitleMods(std::uint64_t title_id);
 
 int ModCount();
