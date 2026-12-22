@@ -13,6 +13,7 @@ void LoadTitleMods(std::uint64_t title_id);
 
 int ModCount();
 std::string ModName(int index);
+bool ModIsPlugin(int index);
 bool ModEnabled(int index);
 void ToggleMod(int index);
 

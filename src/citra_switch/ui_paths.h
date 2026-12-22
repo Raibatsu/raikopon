@@ -51,6 +51,10 @@ std::string ResolveCheatsDirForTitle(std::uint64_t title_id);
 // still load normally at boot, as a single unit, just like before this existed).
 std::vector<std::string> DiscoverTitleMods(std::uint64_t title_id);
 
+std::vector<std::string> DiscoverTitlePlugins(std::uint64_t title_id);
+
+std::string PluginToggleName(const std::string& plugin);
+
 // Reads/writes which of DiscoverTitleMods()'s entries are disabled for this title, persisted at
 // {ConfigDir}mod_toggles/{title_id}.txt - one name per line, no file (or an empty one) means
 // everything is enabled.

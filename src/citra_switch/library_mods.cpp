@@ -18,6 +18,7 @@ namespace {
 struct ModEntry {
     std::string name;
     bool enabled;
+    bool is_plugin;
 };
 
 std::optional<std::uint64_t> s_loaded_title_id;
@@ -35,7 +36,12 @@ void LoadTitleMods(std::uint64_t title_id) {
     s_mods.clear();
     for (std::string& name : DiscoverTitleMods(title_id)) {
         const bool is_disabled = std::find(disabled.begin(), disabled.end(), name) != disabled.end();
-        s_mods.push_back({std::move(name), !is_disabled});
+        s_mods.push_back({std::move(name), !is_disabled, false});
+    }
+    for (std::string& name : DiscoverTitlePlugins(title_id)) {
+        const bool is_disabled = std::find(disabled.begin(), disabled.end(),
+                                           PluginToggleName(name)) != disabled.end();
+        s_mods.push_back({std::move(name), !is_disabled, true});
     }
 }
 
@@ -47,6 +53,11 @@ std::string ModName(int index) {
     return index >= 0 && index < static_cast<int>(s_mods.size())
               ? s_mods[static_cast<std::size_t>(index)].name
               : std::string{};
+}
+
+bool ModIsPlugin(int index) {
+    return index >= 0 && index < static_cast<int>(s_mods.size()) &&
+           s_mods[static_cast<std::size_t>(index)].is_plugin;
 }
 
 bool ModEnabled(int index) {
@@ -71,7 +82,7 @@ void PersistTitleMods() {
     std::vector<std::string> disabled;
     for (const ModEntry& mod : s_mods) {
         if (!mod.enabled) {
-            disabled.push_back(mod.name);
+            disabled.push_back(mod.is_plugin ? PluginToggleName(mod.name) : mod.name);
         }
     }
     SetDisabledMods(*s_loaded_title_id, disabled);

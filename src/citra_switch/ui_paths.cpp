@@ -666,6 +666,15 @@ void ApplyRecursivePathsForTitle(std::uint64_t title_id) {
     }
 
     const std::vector<std::string> disabled = GetDisabledMods(title_id);
+    std::vector<std::string> disabled_plugins;
+    for (const std::string& plugin : DiscoverTitlePlugins(title_id)) {
+        if (std::find(disabled.begin(), disabled.end(), PluginToggleName(plugin)) !=
+            disabled.end()) {
+            disabled_plugins.push_back(plugin);
+        }
+    }
+    Common::ModMerge::SetDisabledPlugins(std::move(disabled_plugins));
+
     const std::string mods_base = ResolveModsLoadDirForTitle(title_id);
     const std::string title_mods_dir = TitleModsDir(mods_base, title_id);
     const std::vector<std::string> mod_names = Common::ModMerge::ListNamedMods(title_mods_dir);
@@ -693,6 +702,7 @@ void RestorePathsAfterGame() {
         s_base_cheats_dir.clear();
     }
     FileUtil::SetModsRoot("");
+    Common::ModMerge::SetDisabledPlugins({});
 }
 
 std::string ResolveCheatsDirForTitle(std::uint64_t title_id) {
@@ -707,6 +717,16 @@ std::string ResolveCheatsDirForTitle(std::uint64_t title_id) {
 std::vector<std::string> DiscoverTitleMods(std::uint64_t title_id) {
     return Common::ModMerge::ListNamedMods(
         TitleModsDir(ResolveModsLoadDirForTitle(title_id), title_id));
+}
+
+std::vector<std::string> DiscoverTitlePlugins(std::uint64_t title_id) {
+    return Common::ModMerge::ListPlugins(
+        fmt::format("{}luma/plugins/{:016X}/",
+                    FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir), title_id));
+}
+
+std::string PluginToggleName(const std::string& plugin) {
+    return "luma/plugins/" + plugin;
 }
 
 std::vector<std::string> GetDisabledMods(std::uint64_t title_id) {

@@ -13,6 +13,7 @@
 #include "citra_switch/ui_scroll.h"
 #include "citra_switch/ui_strings.h"
 #include "citra_switch/ui_theme.h"
+#include "common/settings.h"
 
 namespace SwitchFrontend {
 
@@ -107,7 +108,11 @@ void UpdateModsScreen(UiModel& model, const MenuInput& input, GpuCanvas& canvas,
             const float label_y = row_y + (row_h - atlas.LineHeight()) * 0.5f;
             DrawText(canvas, atlas, content_x + kContentPadding, label_y, ModName(i),
                     selected ? palette.text : palette.text_dim);
-            const std::string value = ModEnabled(i) ? Tr("common.on") : Tr("common.off");
+            std::string value = ModEnabled(i) ? Tr("common.on") : Tr("common.off");
+            if (ModIsPlugin(i) && ModEnabled(i) &&
+                !Settings::values.plugin_loader_enabled.GetValue()) {
+                value = Tr("mods.plugin_loader_off");
+            }
             const float value_width = MeasureText(atlas, canvas, value);
             DrawText(canvas, atlas, content_x + row_w - kContentPadding - value_width, label_y,
                     value, selected ? palette.accent : palette.text_dim);
