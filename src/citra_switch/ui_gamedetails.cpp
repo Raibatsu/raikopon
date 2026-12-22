@@ -741,6 +741,7 @@ void UpdateGameDetails(UiModel& model, const MenuInput& input, GpuCanvas& canvas
         model.mods_program_id = entry.program_id;
         model.mods_title = entry.title;
         model.mods_row = 0;
+        model.mods_scroll = {};
         model.mods_open = true;
     }
     if (touched_action >= 0) {
