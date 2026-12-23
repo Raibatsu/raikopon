@@ -485,21 +485,19 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     tracer/recorder.h
 )
 
-if (NOT DEKOPON)
-    target_sources(citra_core PRIVATE
-        arm/dyncom/arm_dyncom.cpp
-        arm/dyncom/arm_dyncom.h
-        arm/dyncom/arm_dyncom_dec.cpp
-        arm/dyncom/arm_dyncom_dec.h
-        arm/dyncom/arm_dyncom_interpreter.cpp
-        arm/dyncom/arm_dyncom_interpreter.h
-        arm/dyncom/arm_dyncom_run.h
-        arm/dyncom/arm_dyncom_thumb.cpp
-        arm/dyncom/arm_dyncom_thumb.h
-        arm/dyncom/arm_dyncom_trans.cpp
-        arm/dyncom/arm_dyncom_trans.h
-    )
-endif()
+target_sources(citra_core PRIVATE
+    arm/dyncom/arm_dyncom.cpp
+    arm/dyncom/arm_dyncom.h
+    arm/dyncom/arm_dyncom_dec.cpp
+    arm/dyncom/arm_dyncom_dec.h
+    arm/dyncom/arm_dyncom_interpreter.cpp
+    arm/dyncom/arm_dyncom_interpreter.h
+    arm/dyncom/arm_dyncom_run.h
+    arm/dyncom/arm_dyncom_thumb.cpp
+    arm/dyncom/arm_dyncom_thumb.h
+    arm/dyncom/arm_dyncom_trans.cpp
+    arm/dyncom/arm_dyncom_trans.h
+)
 
 if (ENABLE_BUILTIN_KEYBLOB)
     target_sources(citra_core PRIVATE hw/default_keys.h)
