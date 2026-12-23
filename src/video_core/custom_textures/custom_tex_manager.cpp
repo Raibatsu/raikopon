@@ -121,6 +121,7 @@ void CustomTexManager::FindCustomTextures() {
             material->AddMapTexture(texture);
         }
     }
+    has_materials = !material_map.empty();
     textures_loaded = true;
 }
 
