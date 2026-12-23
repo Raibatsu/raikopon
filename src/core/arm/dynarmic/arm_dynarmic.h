@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <dynarmic/interface/A32/a32.h>
@@ -55,6 +56,7 @@ public:
     void InvalidateCacheRange(u32 start_address, std::size_t length) override;
     void ClearExclusiveState() override;
     void SetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) override;
+    void RebuildJitFor(const std::shared_ptr<Memory::PageTable>& page_table) override;
 
     bool HasSingleInstructionBreakAccuracy() override {
         return false;
@@ -65,6 +67,10 @@ protected:
 
 private:
     void ServeBreak(int signal);
+    void PruneStaleJits();
+#ifdef __SWITCH__
+    void OnCacheDrop();
+#endif
 
     friend class DynarmicUserCallbacks;
     Core::System& system;
@@ -78,7 +84,15 @@ private:
 
     Dynarmic::A32::Jit* jit = nullptr;
     std::shared_ptr<Memory::PageTable> current_page_table = nullptr;
-    std::map<std::shared_ptr<Memory::PageTable>, std::unique_ptr<Dynarmic::A32::Jit>> jits;
+    std::map<std::weak_ptr<Memory::PageTable>, std::unique_ptr<Dynarmic::A32::Jit>,
+             std::owner_less<>>
+        jits;
+
+#ifdef __SWITCH__
+    u64 cache_drops_total = 0;
+    u64 cache_drops_window = 0;
+    std::chrono::steady_clock::time_point last_drop_report{};
+#endif
 };
 
 } // namespace Core

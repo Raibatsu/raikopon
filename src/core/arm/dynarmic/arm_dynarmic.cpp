@@ -4,10 +4,12 @@
 
 #include <csignal>
 #include <cstring>
+#include <new>
 #include <dynarmic/interface/A32/a32.h>
 #include <dynarmic/interface/jit_log.h>
 #include <dynarmic/interface/optimization_flags.h>
 #include "common/assert.h"
+#include "common/logging/log.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
 #include "core/arm/dynarmic/arm_dynarmic.h"
@@ -345,17 +347,80 @@ void ARM_Dynarmic::SetPageTable(const std::shared_ptr<Memory::PageTable>& page_t
     }
 
     auto iter = jits.find(current_page_table);
-    if (iter != jits.end()) {
-        jit = iter->second.get();
-        LoadContext(ctx);
+    if (iter == jits.end()) {
+        iter = jits.emplace(current_page_table, MakeJit()).first;
+        LOG_INFO(Core_ARM11, "Created JIT for core {} page table; {} now live", GetID(),
+                 jits.size());
+    }
+    jit = iter->second.get();
+    LoadContext(ctx);
+
+    PruneStaleJits();
+}
+
+void ARM_Dynarmic::RebuildJitFor(const std::shared_ptr<Memory::PageTable>& page_table) {
+    const auto matches = [&](const std::weak_ptr<Memory::PageTable>& key) {
+        return key.lock() == page_table;
+    };
+    ThreadContext ctx{};
+    bool was_current = false;
+    for (const auto& [key, owned] : jits) {
+        if (owned.get() == jit && matches(key)) {
+            SaveContext(ctx);
+            was_current = true;
+        }
+    }
+    std::size_t dropped = 0;
+    for (auto it = jits.begin(); it != jits.end();) {
+        if (matches(it->first)) {
+            it = jits.erase(it);
+            ++dropped;
+        } else {
+            ++it;
+        }
+    }
+    if (dropped == 0) {
         return;
     }
-
-    auto new_jit = MakeJit();
-    jit = new_jit.get();
-    LoadContext(ctx);
-    jits.emplace(current_page_table, std::move(new_jit));
+    LOG_INFO(Core_ARM11, "Rebuilt {} JIT(s) on core {} for fastmem", dropped, GetID());
+    if (was_current) {
+        jit = nullptr;
+        SetPageTable(page_table);
+        LoadContext(ctx);
+    }
 }
+
+void ARM_Dynarmic::PruneStaleJits() {
+    std::size_t pruned = 0;
+    for (auto it = jits.begin(); it != jits.end();) {
+        if (it->second.get() != jit && it->first.expired()) {
+            it = jits.erase(it);
+            ++pruned;
+        } else {
+            ++it;
+        }
+    }
+    if (pruned != 0) {
+        LOG_INFO(Core_ARM11, "Reclaimed {} stale JIT(s) on core {}. {} now live", pruned, GetID(),
+                 jits.size());
+    }
+}
+
+#ifdef __SWITCH__
+void ARM_Dynarmic::OnCacheDrop() {
+    ++cache_drops_total;
+    ++cache_drops_window;
+
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_drop_report < std::chrono::seconds(1)) {
+        return;
+    }
+    LOG_WARNING(Core_ARM11, "JIT cache full: {} drop(s) on core {} since last report, {} total",
+                cache_drops_window, GetID(), cache_drops_total);
+    cache_drops_window = 0;
+    last_drop_report = now;
+}
+#endif
 
 void ARM_Dynarmic::ServeBreak([[maybe_unused]] int signal) {
 #ifdef ENABLE_GDBSTUB
@@ -393,6 +458,27 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     // Multi-process state
     config.processor_id = GetID();
     config.global_monitor = &exclusive_monitor.monitor;
+
+#ifdef __SWITCH__
+    constexpr std::size_t MiB = 1024 * 1024;
+    if (!current_page_table) {
+        config.code_cache_size = 8 * MiB;
+    } else {
+        config.code_cache_size = (GetID() == 0 ? 128 : 48) * MiB;
+    }
+    config.code_cache_full_callback = [this] { OnCacheDrop(); };
+    config.reuse_invalidated_blocks = true;
+
+    if (config.code_cache_size > 48 * MiB) {
+        try {
+            return std::make_unique<Dynarmic::A32::Jit>(config);
+        } catch (const std::bad_alloc&) {
+            LOG_WARNING(Core_ARM11, "Not enough memory for a {} MiB code cache.",
+                        config.code_cache_size / MiB);
+            config.code_cache_size = 48 * MiB;
+        }
+    }
+#endif
 
     return std::make_unique<Dynarmic::A32::Jit>(config);
 }

@@ -335,7 +335,12 @@ void GPU::Execute(const Service::GSP::Command& command) {
         // Write to the memory fill GPU registers.
         // If both buffers are set GSP dispatches PSC0 only.
         const bool has_both_bufs = params.start1 != 0 && params.start2 != 0;
+        bool fills_guest_ram = false;
+        const auto note_target = [&fills_guest_ram](PAddr address) {
+            fills_guest_ram |= address < Memory::VRAM_PADDR || address >= Memory::VRAM_PADDR_END;
+        };
         if (params.start1 != 0) {
+            note_target(VirtualToPhysicalAddress(params.start1));
             memfill[0].address_start = VirtualToPhysicalAddress(params.start1) >> 3;
             memfill[0].address_end = VirtualToPhysicalAddress(params.end1) >> 3;
             memfill[0].value_32bit = params.value1;
@@ -350,6 +355,7 @@ void GPU::Execute(const Service::GSP::Command& command) {
             memfill[0].trigger.Assign(0);
         }
         if (params.start2 != 0) {
+            note_target(VirtualToPhysicalAddress(params.start2));
             memfill[1].address_start = VirtualToPhysicalAddress(params.start2) >> 3;
             memfill[1].address_end = VirtualToPhysicalAddress(params.end2) >> 3;
             memfill[1].value_32bit = params.value2;
@@ -363,7 +369,7 @@ void GPU::Execute(const Service::GSP::Command& command) {
             }
             memfill[1].trigger.Assign(0);
         }
-        if (impl->strict_sync) {
+        if (impl->strict_sync || fills_guest_ram) {
             SyncGpuThread();
         }
         break;

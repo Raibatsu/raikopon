@@ -236,6 +236,7 @@ void EmuThread(std::string path) {
     }
 
     auto& system = Core::System::GetInstance();
+    system.RegisterCoreLoopThreadId();
     EmuWindow_Switch* window = GetEmuWindow();
     if (!window) {
         LOG_CRITICAL(Frontend, "No EmuWindow available");

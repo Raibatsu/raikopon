@@ -37,7 +37,11 @@ using VideoCore::SurfaceType;
 using namespace Common::Literals;
 using namespace Pica::Shader::Generator;
 
+#ifdef __SWITCH__
+constexpr u64 STREAM_BUFFER_SIZE = 48_MiB;
+#else
 constexpr u64 STREAM_BUFFER_SIZE = 64_MiB;
+#endif
 constexpr u64 UNIFORM_BUFFER_SIZE = 8_MiB;
 constexpr u64 TEXTURE_BUFFER_SIZE = 2_MiB;
 
@@ -653,6 +657,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
     const auto fb_helper = res_cache.GetFramebufferSurfaces(using_color_fb, using_depth_fb);
     const Framebuffer* framebuffer = fb_helper.Framebuffer();
     if (!framebuffer->IsValid()) {
+        return true;
+    }
+    if (fb_helper.DrawRect().GetArea() == 0) {
         return true;
     }
 

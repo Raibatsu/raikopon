@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <limits>
+
 #include "video_core/rasterizer_cache/framebuffer_base.h"
 #include "video_core/rasterizer_cache/rasterizer_cache_base.h"
 #include "video_core/rasterizer_cache/surface_base.h"
@@ -76,6 +78,10 @@ public:
 
     bool CopyTextures(Surface& source, Surface& dest, const VideoCore::TextureCopy& copy) {
         return CopyTextures(source, dest, std::array{copy});
+    }
+
+    u64 GetResourceRecycleTick() {
+        return std::numeric_limits<u64>::max();
     }
 
     /// Blits a rectangle of source to another rectange of dest

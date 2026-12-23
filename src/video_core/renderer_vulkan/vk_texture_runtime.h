@@ -135,6 +135,10 @@ public:
     /// safely deleted.
     u64 GetResourceFreeTick();
 
+    u64 GetResourceRecycleTick() {
+        return GetResourceFreeTick();
+    }
+
     /// Submits and waits for current GPU work.
     void Finish();
 
