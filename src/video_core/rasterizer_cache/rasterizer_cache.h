@@ -237,7 +237,6 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
     if (!src_surface_id) {
         if (TextureCopyFromFill(src_params, config.GetPhysicalOutputAddress(), output_width,
                                 output_gap, input_width + input_gap)) {
-            op_scope.Succeed();
             return true;
         }
         return Settings::values.skip_texture_copy.GetValue();
@@ -345,7 +344,6 @@ bool RasterizerCache<T>::TextureCopyFromFill(const SurfaceParams& src_params, PA
         .value = fill_surface.MakeClearValue(src_params.addr, dst_surface.pixel_format),
     };
     runtime.ClearTexture(dst_surface, clear);
-    RecordDebugOp(SurfaceOp::Clear, dst_params.addr, dst_params.end, &dst_surface, &fill_surface);
     InvalidateRegion(dst_params.addr, dst_params.size, dst_surface_id);
     return true;
 }
