@@ -21,6 +21,7 @@ constexpr u32 CurProcessHandle = 0xFFFF8001;
 constexpr u32 CurThreadHandle = 0xFFFF8000;
 constexpr u32 InfoTypeCoreMask = 0;
 constexpr u32 InfoTypeTotalMemorySize = 6;
+constexpr u32 InfoTypeUsedMemorySize = 7;
 #endif
 
 namespace Common::Horizon {
@@ -130,6 +131,14 @@ std::uint64_t GetTotalMemorySize() {
     return size;
 }
 
+std::uint64_t GetUsedMemorySize() {
+    u64 size{};
+    if (svcGetInfo(&size, InfoTypeUsedMemorySize, CurProcessHandle, 0) != 0) {
+        return 0;
+    }
+    return size;
+}
+
 #else
 
 bool PinCurrentThread(std::uint32_t) {
@@ -157,6 +166,10 @@ std::int32_t GetCurrentThreadCore() {
 }
 
 std::uint64_t GetTotalMemorySize() {
+    return 0;
+}
+
+std::uint64_t GetUsedMemorySize() {
     return 0;
 }
 

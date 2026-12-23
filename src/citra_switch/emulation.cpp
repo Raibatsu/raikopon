@@ -36,6 +36,20 @@ namespace SwitchFrontend {
 
 namespace {
 
+void LogTelemetry(Core::System& system) {
+    constexpr double MiB = 1024.0 * 1024.0;
+    const auto stats = system.GetLastPerfStats();
+    LOG_INFO(Frontend,
+             "Telemetry: mem_used={:.0f}MiB mem_total={:.0f}MiB speed={:.0f}% game_fps={:.1f} "
+             "sys_fps={:.1f} frame={:.2f}ms gpu={:.2f}ms swap={:.2f}ms svc={:.2f}ms ipc={:.2f}ms",
+             static_cast<double>(Common::Horizon::GetUsedMemorySize()) / MiB,
+             static_cast<double>(Common::Horizon::GetTotalMemorySize()) / MiB,
+             stats.emulation_speed * 100.0, stats.game_fps, stats.system_fps,
+             stats.time_vblank_interval * 1000.0, stats.time_gpu * 1000.0,
+             stats.time_swap * 1000.0, stats.time_hle_svc * 1000.0,
+             stats.time_hle_ipc * 1000.0);
+}
+
 std::thread s_emu_thread;
 std::atomic<bool> s_stop{true};
 // Set true once system.Load succeeds.
@@ -268,7 +282,12 @@ void EmuThread(std::string path) {
         }
 
         LOG_INFO(Frontend, "Emulation started (program id {:016X})", program_id);
+        auto next_telemetry = std::chrono::steady_clock::now();
         while (!s_stop) {
+            if (const auto now = std::chrono::steady_clock::now(); now >= next_telemetry) {
+                next_telemetry = now + std::chrono::seconds(5);
+                LogTelemetry(system);
+            }
             if (s_layout_update_pending.exchange(false, std::memory_order_acq_rel)) {
                 system.GPU().UpdateCurrentFramebufferLayout();
                 Core::PerfStats::game_frames_updated = true;

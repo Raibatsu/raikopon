@@ -37,4 +37,6 @@ std::int32_t GetCurrentThreadCore();
 // Returns the total memory pool available to the process in bytes.
 std::uint64_t GetTotalMemorySize();
 
+std::uint64_t GetUsedMemorySize();
+
 } // namespace Common::Horizon

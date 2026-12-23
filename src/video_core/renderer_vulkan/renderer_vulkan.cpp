@@ -28,7 +28,6 @@
 
 #include "video_core/host_shaders/vulkan_cursor_frag.h"
 #include "video_core/host_shaders/vulkan_cursor_vert.h"
-#include "video_core/host_shaders/vulkan_menu_frag.h"
 #include "video_core/host_shaders/vulkan_overlay_frag.h"
 #include "video_core/host_shaders/vulkan_overlay_vert.h"
 #include "video_core/renderer_vulkan/overlay_font.h"
