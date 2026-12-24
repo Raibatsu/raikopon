@@ -12,6 +12,7 @@
 #include "common/scm_rev.h"
 #include "common/settings.h"
 #include "core/arm/arm_interface.h"
+#include "core/arm/dyncom/arm_dyncom.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #ifdef ENABLE_GDBSTUB
@@ -2236,40 +2237,13 @@ void SVC::CustomBackdoor() {
         }
     }
 
-    auto& core = system.GetRunningCore();
-
-    const u32 saved_r0 = core.GetReg(0);
-    const u32 saved_r1 = core.GetReg(1);
-    const u32 saved_r2 = core.GetReg(2);
-    const u32 saved_lr = core.GetReg(14);
-    const u32 saved_pc = core.GetPC();
-
-    constexpr u32 ReturnSentinel = 0;
-    core.SetReg(0, arg0);
-    core.SetReg(1, arg1);
-    core.SetReg(2, arg2);
-    core.SetReg(14, ReturnSentinel);
-    core.SetPC(target);
-
-    constexpr int MaxSteps = 50'000;
-    int steps = 0;
-    while (core.GetPC() != ReturnSentinel && steps < MaxSteps) {
-        core.Step();
-        ++steps;
+    constexpr u32 MaxSteps = 1'000'000;
+    const auto result = Core::RunPrivilegedGuestRoutine(system, memory, target, {arg0, arg1, arg2},
+                                                        GetReg(13), MaxSteps);
+    if (!result.returned) {
+        LOG_ERROR(Kernel_SVC, "CustomBackdoor payload at {:#010X} did not return", target);
     }
-    if (steps >= MaxSteps) {
-        LOG_ERROR(Kernel_SVC, "CustomBackdoor payload at {:#08X} did not return, aborting", target);
-    }
-
-    const u32 result = core.GetReg(0);
-
-    core.SetReg(0, saved_r0);
-    core.SetReg(1, saved_r1);
-    core.SetReg(2, saved_r2);
-    core.SetReg(14, saved_lr);
-    core.SetPC(saved_pc);
-
-    SetReg(0, result);
+    SetReg(0, result.value);
 }
 
 // Array of SVC handlers, and the cycles it takes to process them.
