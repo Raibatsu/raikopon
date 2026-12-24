@@ -131,4 +131,30 @@ void ARM_DynCom::PrepareReschedule() {
     state->NumInstrsToExecute = 0;
 }
 
+GuestRoutineResult RunPrivilegedGuestRoutine(Core::System& system, Memory::MemorySystem& memory,
+                                             u32 target, const std::array<u32, 3>& args,
+                                             u32 stack_pointer, u32 max_steps) {
+    constexpr u32 ReturnAddress = 0;
+    constexpr std::size_t CacheReserve = 4096;
+
+    const std::size_t saved_cache_top = trans_cache_buf_top;
+    ARMul_State state(system, memory, SVC32MODE);
+    state.Reg.fill(0);
+    std::copy(args.begin(), args.end(), state.Reg.begin());
+    state.Reg[13] = stack_pointer;
+    state.Reg[14] = ReturnAddress;
+    state.Reg[15] = target & ~1u;
+    state.Cpsr = (state.Cpsr & ~0x20u) | ((target & 1) << 5);
+
+    for (u32 step = 0; step < max_steps && state.Reg[15] != ReturnAddress &&
+                       trans_cache_buf_top + CacheReserve < TRANS_CACHE_SIZE;
+         ++step) {
+        state.NumInstrsToExecute = 1;
+        InterpreterMainLoop(&state);
+    }
+
+    trans_cache_buf_top = saved_cache_top;
+    return {state.Reg[15] == ReturnAddress, state.Reg[0]};
+}
+
 } // namespace Core

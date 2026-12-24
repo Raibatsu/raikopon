@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <memory>
 #include "common/common_types.h"
 #include "core/arm/arm_interface.h"
@@ -64,5 +65,14 @@ private:
     Core::System& system;
     std::unique_ptr<ARMul_State> state;
 };
+
+struct GuestRoutineResult {
+    bool returned;
+    u32 value;
+};
+
+GuestRoutineResult RunPrivilegedGuestRoutine(Core::System& system, Memory::MemorySystem& memory,
+                                             u32 target, const std::array<u32, 3>& args,
+                                             u32 stack_pointer, u32 max_steps);
 
 } // namespace Core
