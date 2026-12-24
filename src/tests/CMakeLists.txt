@@ -4,6 +4,7 @@ add_executable(tests
     common/mod_merge.cpp
     common/param_package.cpp
     common/slot_vector.cpp
+    core/arm_guest_routine.cpp
     core/cheats/gateway_cheat.cpp
     core/core_timing.cpp
     core/file_sys/path_parser.cpp
