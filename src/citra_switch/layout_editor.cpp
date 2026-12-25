@@ -400,9 +400,16 @@ void OpenLayoutEditorCommon() {
     if (!fits) {
         LOG_WARNING(Frontend, "Layout editor: entry rects out of canvas bounds, applying defaults");
         ApplyDefaults();
+    } else if (s_entry.layout == Settings::LayoutOption::CustomLayout && s_entry.swap_screen) {
+        SetTopRect(s_entry.bottom);
+        SetBottomRect(s_entry.top);
     }
 
     v.layout_option = Settings::LayoutOption::CustomLayout;
+    v.swap_screen = false;
+    v.upright_screen = false;
+    v.upright_screen_flipped = false;
+    v.small_screen_position = Settings::SmallScreenPosition::BottomRight;
 
     s_active = true;
     s_grabbed = Grab::None;
