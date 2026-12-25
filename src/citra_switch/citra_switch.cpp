@@ -708,7 +708,7 @@ Common::IngameOverlay::State BuildIngameOverlayState(
     state.rows.push_back({SwitchFrontend::Tr("gamedetails.action.layout"), "", false});
     state.rows.push_back({SwitchFrontend::Tr("gamedetails.action.cheats"), "", false});
     for (const SwitchFrontend::SettingRow& row : settings_rows) {
-        state.rows.push_back({row.label, row.value, row.is_header});
+        state.rows.push_back({row.label, row.value, row.is_header, row.slider});
     }
     if (selected >= kOverlayActionRowCount &&
         static_cast<std::size_t>(selected - kOverlayActionRowCount) < settings_rows.size()) {

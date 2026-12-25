@@ -21,6 +21,7 @@ struct Row {
     // Non-selectable group divider (accent label + underline) - mirrors
     // SwitchFrontend::SettingRow::is_header. Only `label` is meaningful when true.
     bool is_header = false;
+    float slider = -1.0f;
 };
 
 struct Hint {

@@ -2448,7 +2448,20 @@ RendererVulkan::OverlayDraw RendererVulkan::PrepareIngameSettingsOverlay(
 
     const float pad = std::round(title_em * 0.9f);
     const float row_h = std::round(row_line_h * 1.9f);
-    const float panel_w = std::round(w * 0.42f);
+    const float slider_w = std::round(row_em * 5.0f);
+    const float slider_value_w = overlay_text.Measure("100%", row_scale);
+    float content_w = 0.0f;
+    for (const Common::IngameOverlay::Row& row : state.rows) {
+        float row_w = overlay_text.Measure(row.label, row_scale);
+        if (row.slider >= 0.0f) {
+            row_w += pad * 1.5f + slider_w + slider_value_w;
+        } else if (!row.value.empty()) {
+            row_w += pad + overlay_text.Measure(row.value, row_scale);
+        }
+        content_w = std::max(content_w, row_w);
+    }
+    const float panel_w = std::round(
+        std::clamp(content_w + pad * 2.0f, std::round(w * 0.42f), std::round(w * 0.9f)));
     const float rows_h = static_cast<float>(window_size) * row_h;
     const std::vector<std::string> desc_lines =
         state.description.empty()
@@ -2547,6 +2560,22 @@ RendererVulkan::OverlayDraw RendererVulkan::PrepareIngameSettingsOverlay(
         }
         if (!row.value.empty()) {
             const float value_w = overlay_text.Measure(row.value, row_scale);
+            if (row.slider >= 0.0f) {
+                const float bar_h = std::max(4.0f, std::round(row_em * 0.35f));
+                const float bar_x = std::round(panel_x0 + panel_w - pad - slider_value_w -
+                                               pad * 0.5f - slider_w);
+                const float bar_y = std::round(y + (row_h - bar_h) * 0.5f);
+                const u32 track = builder.VertexCount();
+                builder.AddRect(bar_x, bar_y, bar_x + slider_w, bar_y + bar_h);
+                emit(UiColor::kBg, track);
+                if (row.slider > 0.0f) {
+                    const u32 fill = builder.VertexCount();
+                    builder.AddRect(bar_x, bar_y,
+                                    bar_x + std::round(slider_w * std::min(row.slider, 1.0f)),
+                                    bar_y + bar_h);
+                    emit(c_accent, fill);
+                }
+            }
             const u32 s = builder.VertexCount();
             builder.AddText(panel_x0 + panel_w - pad - value_w, text_y, row.value, row_scale);
             emit(selected ? c_text : c_text_dim, s);
