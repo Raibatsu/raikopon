@@ -488,6 +488,14 @@ void UpdateGameDetails(UiModel& model, const MenuInput& input, GpuCanvas& canvas
                                 cover->region.v0, cover->region.u1, cover->region.v1,
                                 CanvasColor{1.0f, 1.0f, 1.0f, 1.0f}, 0.0f, true);
         canvas.ClearClipRect();
+    } else if (const AtlasRegion icon =
+                   GetGameIconRegion(static_cast<std::size_t>(model.selected_game));
+               icon.u1 > icon.u0) {
+        const float icon_size = std::round(std::min(cover_box_h, right_w) * 0.5f);
+        canvas.DrawTexturedQuad(std::round(right_x + (right_w - icon_size) * 0.5f),
+                                std::round(y + (cover_box_h - icon_size) * 0.5f), icon_size,
+                                icon_size, icon.u0, icon.v0, icon.u1, icon.v1,
+                                CanvasColor{1.0f, 1.0f, 1.0f, 1.0f}, 0.0f, true);
     }
 
     const float content_top = y + header_h + kContentPadding;
