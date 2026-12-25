@@ -216,6 +216,9 @@ void ApplyDefaults() {
     SetBottomRect({(kCanvasWidth - 480) / 2, 360, 480, 360});
     SetOpacity(Grab::Top, 100);
     SetOpacity(Grab::Bottom, 100);
+    SetRotation(Grab::Top, 0);
+    SetRotation(Grab::Bottom, 0);
+    Settings::values.custom_top_screen_on_top = true;
 }
 
 void CaptureEntryState() {
