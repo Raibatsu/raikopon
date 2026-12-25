@@ -247,6 +247,8 @@
   "settings.row.skip_texture_copy.desc": "Debug option that skips non-cached source surface.",
   "settings.row.strict_gpu_sync": "Strict GPU Sync",
   "settings.row.strict_gpu_sync.desc": "Waits for the GPU thread to catch up every frame instead of letting it lag behind. Only matters with Async GPU on.",
+  "settings.row.fsr_sharpness": "FSR Sharpness",
+  "settings.row.fsr_sharpness.desc": "How strongly FSR 1.0 sharpens the picture. Lower is softer, higher is crisper.",
   "settings.row.texture_filter": "Texture Filter",
   "settings.row.texture_filter.desc": "Add filters to your screen.",
   "settings.row.ubershaders": "Ubershaders",

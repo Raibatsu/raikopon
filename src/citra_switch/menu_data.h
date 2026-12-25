@@ -97,6 +97,7 @@ struct MenuSettings {
     bool enable_gpu_frame_log{};
     bool disable_right_eye_render{};
     int texture_filter{};
+    int fsr_sharpness{};
     bool use_integer_scaling{};
     bool filter_mode{};
     bool show_fps{};

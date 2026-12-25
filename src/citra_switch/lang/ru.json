@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "Отладочная опция, пропускающая некэшированные исходные поверхности.",
   "settings.row.strict_gpu_sync": "Строгая синхронизация GPU",
   "settings.row.strict_gpu_sync.desc": "Дожидается, пока поток GPU не догонит текущий кадр, вместо того чтобы позволить ему отставать. Имеет смысл только при включённом асинхронном GPU.",
+  "settings.row.fsr_sharpness": "Резкость FSR",
+  "settings.row.fsr_sharpness.desc": "Насколько сильно FSR 1.0 повышает резкость. Меньше — мягче, больше — чётче.",
   "settings.row.texture_filter": "Фильтр текстур",
   "settings.row.texture_filter.desc": "Применяет фильтр к изображению.",
   "settings.row.ubershaders": "Убершейдеры",

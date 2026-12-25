@@ -541,6 +541,7 @@ MenuSettings GetMenuSettings() {
         .enable_gpu_frame_log = v.enable_gpu_frame_log.GetValue(),
         .disable_right_eye_render = v.disable_right_eye_render.GetValue(),
         .texture_filter = static_cast<int>(v.texture_filter.GetValue()),
+        .fsr_sharpness = v.fsr_sharpness.GetValue(),
         .use_integer_scaling = v.use_integer_scaling.GetValue(),
         .filter_mode = v.filter_mode.GetValue(),
         .show_fps = v.show_fps.GetValue(),
@@ -594,6 +595,7 @@ MenuSettings DefaultMenuSettings() {
         .enable_gpu_frame_log = v.enable_gpu_frame_log.GetDefault(),
         .disable_right_eye_render = true,
         .texture_filter = static_cast<int>(v.texture_filter.GetDefault()),
+        .fsr_sharpness = v.fsr_sharpness.GetDefault(),
         .use_integer_scaling = v.use_integer_scaling.GetDefault(),
         .filter_mode = v.filter_mode.GetDefault(),
         .show_fps = v.show_fps.GetDefault(),
@@ -640,7 +642,8 @@ void ApplyMenuSettings(const MenuSettings& s) {
     v.enable_compile_boost = s.enable_compile_boost;
     v.enable_gpu_frame_log = s.enable_gpu_frame_log;
     v.disable_right_eye_render = s.disable_right_eye_render;
-    v.texture_filter = static_cast<Settings::TextureFilter>(std::clamp(s.texture_filter, 0, 5));
+    v.texture_filter = static_cast<Settings::TextureFilter>(std::clamp(s.texture_filter, 0, 6));
+    v.fsr_sharpness = s.fsr_sharpness;
     v.use_integer_scaling = s.use_integer_scaling;
     v.filter_mode = s.filter_mode;
     v.show_fps = s.show_fps;

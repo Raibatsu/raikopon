@@ -121,13 +121,14 @@ bool IsGyroRow(SettingRowIdx item) {
 
 bool IsPercentRow(SettingRowIdx item) {
     return item == SettingRowCpuClock || item == SettingRowGyroSensitivity ||
-           item == SettingRowMovieThrottle;
+           item == SettingRowMovieThrottle || item == SettingRowFsrSharpness;
 }
 
 bool IsCyclableRow(SettingRowIdx item) {
     switch (item) {
     case SettingRowResolution:
     case SettingRowTextureFilter:
+    case SettingRowFsrSharpness:
     case SettingRowCpuClock:
     case SettingRowRegion:
     case SettingRowLanguage:
@@ -860,7 +861,8 @@ void UpdateSettings(UiModel& model, const MenuInput& input, GpuCanvas& canvas, G
                 const float bar_x = row_x + row_w - kContentPadding - kPercentBarWidth;
                 const float bar_y = y + (row_h - kPercentBarHeight) * 0.5f;
                 const float fraction =
-                    row.item == SettingRowMovieThrottle
+                    row.slider >= 0.0f ? row.slider
+                    : row.item == SettingRowMovieThrottle
                         ? (model.settings.movie_throttle_clock_percentage - 10) / (100.0f - 10.0f)
                         : (model.settings.cpu_clock_percentage - 25) / (400.0f - 25.0f);
                 DrawPercentBar(canvas, atlas, bar_x, bar_y, kPercentBarWidth, kPercentBarHeight,

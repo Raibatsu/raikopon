@@ -8,6 +8,7 @@
 #include "citra_switch/input.h"
 #include "citra_switch/settings_model.h"
 #include "citra_switch/ui_strings.h"
+#include "common/settings.h"
 
 namespace SwitchFrontend {
 
@@ -98,6 +99,8 @@ std::string TextureFilterName(int filter) {
         return "xBRZ";
     case 5:
         return "MMPX";
+    case 6:
+        return "FSR 1.0";
     default:
         return Tr("common.none");
     }
@@ -138,8 +141,8 @@ std::string GyroSensitivityArmedText(const MenuSettings& s, bool y_axis) {
 
 std::vector<SettingRow> BuildSettingRows(SettingsTab tab, const MenuSettings& s) {
     switch (tab) {
-    case SettingsTab::Display:
-        return {
+    case SettingsTab::Display: {
+        std::vector<SettingRow> rows{
             Header(Tr("header.resolution_filtering")),
             {SettingRowResolution, Tr("settings.row.resolution"), ResolutionText(s.resolution_factor),
              Tr("settings.row.resolution.desc")},
@@ -162,6 +165,18 @@ std::vector<SettingRow> BuildSettingRows(SettingsTab tab, const MenuSettings& s)
             {SettingRowLayoutCycle, Tr("settings.row.layout_cycle"), LayoutCycleSummary(s.layout_cycle_mask),
              Tr("settings.row.layout_cycle.desc")},
         };
+        if (s.texture_filter == static_cast<int>(Settings::TextureFilter::FSR)) {
+            const auto filter_row =
+                std::find_if(rows.begin(), rows.end(), [](const SettingRow& row) {
+                    return row.item == SettingRowTextureFilter;
+                });
+            rows.insert(filter_row + 1, {SettingRowFsrSharpness, Tr("settings.row.fsr_sharpness"),
+                                         std::to_string(s.fsr_sharpness) + "%",
+                                         Tr("settings.row.fsr_sharpness.desc"), false,
+                                         static_cast<float>(s.fsr_sharpness) / 100.0f});
+        }
+        return rows;
+    }
     case SettingsTab::Performance: {
         std::vector<SettingRow> rows = {
             Header(Tr("header.gpu_shaders")),
@@ -271,7 +286,10 @@ void CycleSetting(MenuSettings& s, SettingRowIdx item, int dir) {
         s.layout_preset = std::clamp(s.layout_preset + dir, 0, GetScreenLayoutCount() - 1);
         break;
     case SettingRowTextureFilter:
-        s.texture_filter = std::clamp(s.texture_filter + dir, 0, 5);
+        s.texture_filter = std::clamp(s.texture_filter + dir, 0, 6);
+        break;
+    case SettingRowFsrSharpness:
+        s.fsr_sharpness = std::clamp(s.fsr_sharpness + dir * 5, 0, 100);
         break;
     case SettingRowCpuClock:
         // 1% steps like the movie throttle row, so hold-to-repeat scrubs it like a slider.

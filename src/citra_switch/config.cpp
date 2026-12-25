@@ -178,6 +178,7 @@ private:
         ReadSetting("Renderer", Settings::values.show_shader_compile_progress);
         ReadSetting("Renderer", Settings::values.use_shader_jit);
         ReadSetting("Renderer", Settings::values.texture_filter);
+        ReadSetting("Renderer", Settings::values.fsr_sharpness);
         ReadSetting("Renderer", Settings::values.use_integer_scaling);
         ReadSetting("Renderer", Settings::values.filter_mode);
         ReadSetting("Renderer", Settings::values.render_3d);
@@ -303,6 +304,7 @@ private:
            << (v.show_shader_compile_progress.GetValue() ? "true" : "false") << '\n';
         ss << "use_shader_jit = " << (v.use_shader_jit.GetValue() ? "true" : "false") << '\n';
         ss << "texture_filter = " << static_cast<int>(v.texture_filter.GetValue(true)) << '\n';
+        ss << "fsr_sharpness = " << v.fsr_sharpness.GetValue(true) << '\n';
         ss << "use_integer_scaling = " << (v.use_integer_scaling.GetValue(true) ? "true" : "false")
            << '\n';
         ss << "filter_mode = " << (v.filter_mode.GetValue(true) ? "true" : "false") << '\n';

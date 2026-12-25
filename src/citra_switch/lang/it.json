@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "Opzione di debug che salta le superfici sorgente non in cache.",
   "settings.row.strict_gpu_sync": "Sincronizzazione GPU rigorosa",
   "settings.row.strict_gpu_sync.desc": "Attende che il thread GPU si allinei a ogni fotogramma invece di lasciarlo in ritardo. Rilevante solo con GPU asincrona attiva.",
+  "settings.row.fsr_sharpness": "Nitidezza FSR",
+  "settings.row.fsr_sharpness.desc": "Quanto FSR 1.0 rende nitida l'immagine. Più basso è più morbido, più alto è più nitido.",
   "settings.row.texture_filter": "Filtro texture",
   "settings.row.texture_filter.desc": "Applica un filtro allo schermo.",
   "settings.row.ubershaders": "Ubershader",

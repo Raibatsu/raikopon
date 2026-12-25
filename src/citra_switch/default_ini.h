@@ -52,8 +52,11 @@ enable_compile_boost = false
 # Frame-blocking investigation instrumentation: writes sdmc:/switch/azahar/gpu_frame_log.log and
 # dynarmic_jit.log. Off by default; restart required to take effect (0, default).
 enable_gpu_frame_log = false
-# Texture upscaling filter: 0: None (default), 1: Anime4K, 2: Bicubic, 3: ScaleForce, 4: xBRZ, 5: MMPX.
+# Texture upscaling filter: 0: None (default), 1: Anime4K, 2: Bicubic, 3: ScaleForce, 4: xBRZ, 5: MMPX, 6: FSR 1.0.
 texture_filter =
+
+# Sharpness of the FSR 1.0 filter in percent: 0 - 100 (default 85)
+fsr_sharpness =
 # Scale the screen by whole-number factors only, avoiding uneven pixel stretching (0, default).
 use_integer_scaling =
 # Smooth (bilinear) filtering of the 3DS's low native resolution instead of a sharp/blocky look (1, default).

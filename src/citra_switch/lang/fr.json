@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "Option de débogage qui ignore les surfaces source non mises en cache.",
   "settings.row.strict_gpu_sync": "Synchro GPU stricte",
   "settings.row.strict_gpu_sync.desc": "Attend que le thread GPU se resynchronise à chaque image plutôt que de le laisser prendre du retard. Utile uniquement avec le GPU asynchrone activé.",
+  "settings.row.fsr_sharpness": "Netteté FSR",
+  "settings.row.fsr_sharpness.desc": "Intensité de la netteté appliquée par FSR 1.0. Plus bas est plus doux, plus haut est plus net.",
   "settings.row.texture_filter": "Filtre de texture",
   "settings.row.texture_filter.desc": "Applique un filtre à l'écran.",
   "settings.row.ubershaders": "Ubershaders",

@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "Debug-Option, die nicht zwischengespeicherte Quelloberflächen überspringt.",
   "settings.row.strict_gpu_sync": "Strikte GPU-Sync",
   "settings.row.strict_gpu_sync.desc": "Wartet jeden Frame, bis der GPU-Thread aufgeholt hat, statt ihn zurückfallen zu lassen. Nur relevant bei aktivem asynchronen GPU.",
+  "settings.row.fsr_sharpness": "FSR-Schärfe",
+  "settings.row.fsr_sharpness.desc": "Wie stark FSR 1.0 das Bild schärft. Niedriger ist weicher, höher ist schärfer.",
   "settings.row.texture_filter": "Texturfilter",
   "settings.row.texture_filter.desc": "Wendet einen Filter auf das Bild an.",
   "settings.row.ubershaders": "Ubershader",

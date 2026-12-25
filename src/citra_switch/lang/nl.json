@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "Foutopsporingsoptie die niet-gecachte bronoppervlakken overslaat.",
   "settings.row.strict_gpu_sync": "Strikte GPU-sync",
   "settings.row.strict_gpu_sync.desc": "Wacht elke frame tot de GPU-thread is bijgewerkt, in plaats van te laten achterlopen. Alleen relevant met asynchrone GPU aan.",
+  "settings.row.fsr_sharpness": "FSR-scherpte",
+  "settings.row.fsr_sharpness.desc": "Hoe sterk FSR 1.0 het beeld verscherpt. Lager is zachter, hoger is scherper.",
   "settings.row.texture_filter": "Texturfilter",
   "settings.row.texture_filter.desc": "Past een filter toe op het scherm.",
   "settings.row.ubershaders": "Ubershaders",

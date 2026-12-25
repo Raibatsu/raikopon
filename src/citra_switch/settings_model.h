@@ -32,6 +32,7 @@ enum SettingRowIdx {
     SettingRowHwShader,
     SettingRowUbershaders,
     SettingRowTextureFilter,
+    SettingRowFsrSharpness,
     SettingRowLinearFiltering,
     SettingRowIntegerScaling,
     SettingRowShowFps,
@@ -87,6 +88,7 @@ struct SettingRow {
     // True for a group-divider row (accent label + underline, same idiom as ui_controls.cpp's
     // ControlEntry::is_header) - non-selectable, skipped by FirstSelectableRow/NextSelectableRow.
     bool is_header = false;
+    float slider = -1.0f;
 };
 
 std::string RegionName(int region);

@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "Opção de depuração que ignora superfícies de origem não colocadas em cache.",
   "settings.row.strict_gpu_sync": "Sincronização estrita da GPU",
   "settings.row.strict_gpu_sync.desc": "Espera que a thread da GPU esteja atualizada em cada fotograma em vez de a deixar atrasar-se. Só é relevante com a GPU assíncrona ativa.",
+  "settings.row.fsr_sharpness": "Nitidez do FSR",
+  "settings.row.fsr_sharpness.desc": "Intensidade com que o FSR 1.0 aumenta a nitidez da imagem. Mais baixo é mais suave, mais alto é mais nítido.",
   "settings.row.texture_filter": "Filtro de texturas",
   "settings.row.texture_filter.desc": "Aplica um filtro ao ecrã.",
   "settings.row.ubershaders": "Ubershaders",

@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "除錯選項，跳過未快取的來源表面。",
   "settings.row.strict_gpu_sync": "嚴格 GPU 同步",
   "settings.row.strict_gpu_sync.desc": "每一影格都等待 GPU 執行緒追上進度，而非讓其落後。僅在開啟非同步 GPU 時有意義。",
+  "settings.row.fsr_sharpness": "FSR 銳利度",
+  "settings.row.fsr_sharpness.desc": "FSR 1.0 銳化畫面的強度。數值越低越柔和，越高越清晰。",
   "settings.row.texture_filter": "材質濾鏡",
   "settings.row.texture_filter.desc": "為畫面套用濾鏡。",
   "settings.row.ubershaders": "超級著色器",

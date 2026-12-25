@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "캐시되지 않은 원본 표면을 건너뛰는 디버그 옵션입니다.",
   "settings.row.strict_gpu_sync": "엄격한 GPU 동기화",
   "settings.row.strict_gpu_sync.desc": "GPU 스레드가 뒤처지도록 두지 않고 매 프레임 따라잡을 때까지 기다립니다. 비동기 GPU가 켜져 있을 때만 의미가 있습니다.",
+  "settings.row.fsr_sharpness": "FSR 선명도",
+  "settings.row.fsr_sharpness.desc": "FSR 1.0이 화면을 선명하게 하는 강도입니다. 낮을수록 부드럽고 높을수록 또렷합니다.",
   "settings.row.texture_filter": "텍스처 필터",
   "settings.row.texture_filter.desc": "화면에 필터를 적용합니다.",
   "settings.row.ubershaders": "우버셰이더",

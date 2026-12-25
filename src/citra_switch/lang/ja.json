@@ -231,6 +231,8 @@
   "settings.row.skip_texture_copy.desc": "キャッシュされていないソースサーフェスをスキップするデバッグオプションです。",
   "settings.row.strict_gpu_sync": "厳密なGPU同期",
   "settings.row.strict_gpu_sync.desc": "GPUスレッドを遅らせず、毎フレーム追いつくまで待機します。非同期GPUが有効な場合のみ意味があります。",
+  "settings.row.fsr_sharpness": "FSRシャープネス",
+  "settings.row.fsr_sharpness.desc": "FSR 1.0が画像を鮮明にする強さです。低いほど柔らかく、高いほどくっきりします。",
   "settings.row.texture_filter": "テクスチャフィルター",
   "settings.row.texture_filter.desc": "画面にフィルターを適用します。",
   "settings.row.ubershaders": "ウーバーシェーダー",
