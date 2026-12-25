@@ -31,7 +31,8 @@ namespace SwitchFrontend {
 namespace {
 
 constexpr std::uint32_t kTargetApiVersion = VK_API_VERSION_1_1;
-constexpr std::uint32_t kDefaultAtlasSize = 1024;
+constexpr std::uint32_t kDefaultAtlasSize = 2048;
+constexpr std::uint32_t kRetiredUploadFrames = 30;
 constexpr std::uint32_t kMaxQuadVertices = 16384;
 constexpr std::uint32_t kCaptureImageWidth = 1920;
 constexpr std::uint32_t kCaptureImageHeight = 1080;
@@ -83,6 +84,24 @@ struct GpuCanvas::Impl {
     std::vector<vk::UniqueFence> in_flight;
     std::vector<vk::Fence> images_in_flight;
     std::uint32_t frame_index = 0;
+
+    struct AtlasUpload {
+        std::uint32_t x = 0;
+        std::uint32_t y = 0;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::vector<std::uint8_t> pixels;
+    };
+    std::vector<AtlasUpload> pending_uploads;
+
+    struct RetiredUpload {
+        vk::UniqueBuffer buffer;
+        vk::UniqueDeviceMemory memory;
+        vk::UniqueFence fence;
+        vk::UniqueCommandBuffer command_buffer;
+        std::uint32_t frames_left = 0;
+    };
+    std::vector<RetiredUpload> retired_uploads;
     std::uint32_t image_index = 0;
     bool valid = false;
     bool needs_resize = false;
@@ -153,6 +172,7 @@ struct GpuCanvas::Impl {
     bool CreateSyncObjects();
     bool CreatePipeline();
     bool CreateAtlasResources(std::uint32_t width, std::uint32_t height);
+    bool FlushAtlasUploads();
     bool CreateVertexBuffers();
     bool CreateCaptureRenderPass();
     bool CreateCaptureTargets();
@@ -1144,6 +1164,10 @@ bool GpuCanvas::Init() {
     const std::array<std::uint8_t, 16> white_block{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
                                                     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     UpdateAtlasRegion(0, 0, 2, 2, white_block.data());
+    if (!impl->FlushAtlasUploads()) {
+        Shutdown();
+        return false;
+    }
     return true;
 }
 
@@ -1173,6 +1197,8 @@ void GpuCanvas::Shutdown() {
     impl->atlas_width = 0;
     impl->atlas_height = 0;
     impl->atlas_layout_initialized = false;
+    impl->pending_uploads.clear();
+    impl->retired_uploads.clear();
     impl->pipeline.reset();
     impl->pipeline_layout.reset();
     impl->descriptor_set_layout.reset();
@@ -1202,6 +1228,10 @@ bool GpuCanvas::BeginFrame(CanvasColor clear_color) {
     if (!impl->valid) {
         return false;
     }
+
+    std::erase_if(impl->retired_uploads,
+                  [](Impl::RetiredUpload& upload) { return --upload.frames_left == 0; });
+    void(impl->FlushAtlasUploads());
 
     const AppletOperationMode current_mode = appletGetOperationMode();
     if (current_mode != impl->last_operation_mode || impl->needs_resize) {
@@ -1398,104 +1428,158 @@ void GpuCanvas::DrawQuad(float x, float y, float w, float h, CanvasColor color,
     DrawTexturedQuad(x, y, w, h, u, v, u, v, color, rotation_radians);
 }
 
-void GpuCanvas::UpdateAtlasRegion(std::uint32_t x, std::uint32_t y, std::uint32_t width,
+bool GpuCanvas::UpdateAtlasRegion(std::uint32_t x, std::uint32_t y, std::uint32_t width,
                                   std::uint32_t height, const std::uint8_t* pixels) {
     if (!impl->valid || width == 0 || height == 0) {
-        return;
+        return false;
     }
     // A region whose right/bottom edge would land past the actual atlas image is refused rather
     // than attempted - see GlyphAtlas::ReserveAtlasRegion, whose own bounds check this backs up;
     // writing past the image here would be a genuine out-of-bounds GPU memory write.
     if (x + width > impl->atlas_width || y + height > impl->atlas_height) {
-        return;
+        return false;
+    }
+    const std::size_t byte_size = static_cast<std::size_t>(width) * height * 4;
+    impl->pending_uploads.push_back({x, y, width, height, {pixels, pixels + byte_size}});
+    return true;
+}
+
+bool GpuCanvas::Impl::FlushAtlasUploads() {
+    if (pending_uploads.empty()) {
+        return true;
     }
 
-    const vk::DeviceSize byte_size = static_cast<vk::DeviceSize>(width) * height * 4;
+    constexpr std::uint32_t kMaxTileEdge = 48;
+    const vk::DeviceSize clear_size =
+        atlas_layout_initialized ? 0 : static_cast<vk::DeviceSize>(kMaxTileEdge) * kMaxTileEdge * 4;
+    vk::DeviceSize total_size = clear_size;
+    bool large_upload = false;
+    for (const AtlasUpload& upload : pending_uploads) {
+        total_size += upload.pixels.size();
+        large_upload |= static_cast<std::uint64_t>(upload.width) * upload.height > 5000;
+    }
+
     vk::UniqueBuffer staging_buffer;
     vk::UniqueDeviceMemory staging_memory;
+    vk::UniqueFence fence;
+    vk::UniqueCommandBuffer cmd;
     try {
         const vk::BufferCreateInfo staging_ci{
-            .size = byte_size,
+            .size = total_size,
             .usage = vk::BufferUsageFlagBits::eTransferSrc,
             .sharingMode = vk::SharingMode::eExclusive,
         };
-        staging_buffer = impl->device->createBufferUnique(staging_ci);
+        staging_buffer = device->createBufferUnique(staging_ci);
         const vk::MemoryRequirements mem_reqs =
-            impl->device->getBufferMemoryRequirements(*staging_buffer);
-        const std::uint32_t memory_type = impl->FindMemoryType(
+            device->getBufferMemoryRequirements(*staging_buffer);
+        const std::uint32_t memory_type = FindMemoryType(
             mem_reqs.memoryTypeBits,
             vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
         if (memory_type == UINT32_MAX) {
-            return;
+            return false;
         }
         const vk::MemoryAllocateInfo alloc_info{
             .allocationSize = mem_reqs.size,
             .memoryTypeIndex = memory_type,
         };
-        staging_memory = impl->device->allocateMemoryUnique(alloc_info);
-        impl->device->bindBufferMemory(*staging_buffer, *staging_memory, 0);
-        void* mapped = impl->device->mapMemory(*staging_memory, 0, byte_size);
-        std::memcpy(mapped, pixels, static_cast<std::size_t>(byte_size));
-        impl->device->unmapMemory(*staging_memory);
-    } catch (const vk::SystemError&) {
-        return;
-    }
+        staging_memory = device->allocateMemoryUnique(alloc_info);
+        device->bindBufferMemory(*staging_buffer, *staging_memory, 0);
+        auto* mapped = static_cast<std::uint8_t*>(device->mapMemory(*staging_memory, 0, total_size));
+        std::memset(mapped, 0, static_cast<std::size_t>(clear_size));
+        mapped += clear_size;
+        for (const AtlasUpload& upload : pending_uploads) {
+            std::memcpy(mapped, upload.pixels.data(), upload.pixels.size());
+            mapped += upload.pixels.size();
+        }
+        device->unmapMemory(*staging_memory);
 
-    vk::CommandBuffer cmd;
-    try {
         const vk::CommandBufferAllocateInfo cmd_alloc{
-            .commandPool = *impl->command_pool,
+            .commandPool = *command_pool,
             .level = vk::CommandBufferLevel::ePrimary,
             .commandBufferCount = 1,
         };
-        cmd = impl->device->allocateCommandBuffers(cmd_alloc).front();
+        cmd = std::move(device->allocateCommandBuffersUnique(cmd_alloc).front());
+        fence = device->createFenceUnique(vk::FenceCreateInfo{});
     } catch (const vk::SystemError&) {
-        return;
+        return false;
     }
 
-    cmd.begin(vk::CommandBufferBeginInfo{.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+    cmd->begin(vk::CommandBufferBeginInfo{.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
 
-    const vk::ImageLayout old_layout = impl->atlas_layout_initialized
-                                           ? vk::ImageLayout::eShaderReadOnlyOptimal
-                                           : vk::ImageLayout::eUndefined;
-    const vk::AccessFlags src_access =
-        impl->atlas_layout_initialized ? vk::AccessFlagBits::eShaderRead : vk::AccessFlags{};
-    const vk::PipelineStageFlags src_stage = impl->atlas_layout_initialized
-                                                 ? vk::PipelineStageFlagBits::eFragmentShader
-                                                 : vk::PipelineStageFlagBits::eTopOfPipe;
-
+    const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
     const vk::ImageMemoryBarrier to_transfer{
-        .srcAccessMask = src_access,
+        .srcAccessMask =
+            atlas_layout_initialized ? vk::AccessFlagBits::eShaderRead : vk::AccessFlags{},
         .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
-        .oldLayout = old_layout,
+        .oldLayout = atlas_layout_initialized ? vk::ImageLayout::eShaderReadOnlyOptimal
+                                              : vk::ImageLayout::eUndefined,
         .newLayout = vk::ImageLayout::eTransferDstOptimal,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = *impl->atlas_image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        .image = *atlas_image,
+        .subresourceRange = range,
     };
-    cmd.pipelineBarrier(src_stage, vk::PipelineStageFlagBits::eTransfer, {}, 0, nullptr, 0,
-                        nullptr, 1, &to_transfer);
+    cmd->pipelineBarrier(atlas_layout_initialized ? vk::PipelineStageFlagBits::eFragmentShader
+                                                  : vk::PipelineStageFlagBits::eTopOfPipe,
+                         vk::PipelineStageFlagBits::eTransfer, {}, 0, nullptr, 0, nullptr, 1,
+                         &to_transfer);
 
-    constexpr std::uint32_t kMaxTileEdge = 48;
     std::vector<vk::BufferImageCopy> regions;
-    for (std::uint32_t ty = 0; ty < height; ty += kMaxTileEdge) {
-        const std::uint32_t tile_h = std::min(kMaxTileEdge, height - ty);
-        for (std::uint32_t tx = 0; tx < width; tx += kMaxTileEdge) {
-            const std::uint32_t tile_w = std::min(kMaxTileEdge, width - tx);
-            regions.push_back(vk::BufferImageCopy{
-                .bufferOffset = (static_cast<vk::DeviceSize>(ty) * width + tx) * 4,
-                .bufferRowLength = width,
-                .bufferImageHeight = height,
-                .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
-                .imageOffset = {static_cast<std::int32_t>(x + tx), static_cast<std::int32_t>(y + ty),
-                               0},
-                .imageExtent = {tile_w, tile_h, 1},
-            });
+    if (!atlas_layout_initialized) {
+        for (std::uint32_t ty = 0; ty < atlas_height; ty += kMaxTileEdge) {
+            for (std::uint32_t tx = 0; tx < atlas_width; tx += kMaxTileEdge) {
+                regions.push_back(vk::BufferImageCopy{
+                    .bufferOffset = 0,
+                    .bufferRowLength = kMaxTileEdge,
+                    .bufferImageHeight = kMaxTileEdge,
+                    .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                    .imageOffset = {static_cast<std::int32_t>(tx), static_cast<std::int32_t>(ty),
+                                    0},
+                    .imageExtent = {std::min(kMaxTileEdge, atlas_width - tx),
+                                    std::min(kMaxTileEdge, atlas_height - ty), 1},
+                });
+            }
         }
+        cmd->copyBufferToImage(*staging_buffer, *atlas_image, vk::ImageLayout::eTransferDstOptimal,
+                               static_cast<std::uint32_t>(regions.size()), regions.data());
+        const vk::ImageMemoryBarrier after_clear{
+            .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .oldLayout = vk::ImageLayout::eTransferDstOptimal,
+            .newLayout = vk::ImageLayout::eTransferDstOptimal,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = *atlas_image,
+            .subresourceRange = range,
+        };
+        cmd->pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                             vk::PipelineStageFlagBits::eTransfer, {}, 0, nullptr, 0, nullptr, 1,
+                             &after_clear);
+        regions.clear();
     }
-    cmd.copyBufferToImage(*staging_buffer, *impl->atlas_image, vk::ImageLayout::eTransferDstOptimal,
-                          static_cast<std::uint32_t>(regions.size()), regions.data());
+
+    vk::DeviceSize base_offset = clear_size;
+    for (const AtlasUpload& upload : pending_uploads) {
+        for (std::uint32_t ty = 0; ty < upload.height; ty += kMaxTileEdge) {
+            const std::uint32_t tile_h = std::min(kMaxTileEdge, upload.height - ty);
+            for (std::uint32_t tx = 0; tx < upload.width; tx += kMaxTileEdge) {
+                const std::uint32_t tile_w = std::min(kMaxTileEdge, upload.width - tx);
+                regions.push_back(vk::BufferImageCopy{
+                    .bufferOffset =
+                        base_offset + (static_cast<vk::DeviceSize>(ty) * upload.width + tx) * 4,
+                    .bufferRowLength = upload.width,
+                    .bufferImageHeight = upload.height,
+                    .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                    .imageOffset = {static_cast<std::int32_t>(upload.x + tx),
+                                    static_cast<std::int32_t>(upload.y + ty), 0},
+                    .imageExtent = {tile_w, tile_h, 1},
+                });
+            }
+        }
+        base_offset += upload.pixels.size();
+    }
+    cmd->copyBufferToImage(*staging_buffer, *atlas_image, vk::ImageLayout::eTransferDstOptimal,
+                           static_cast<std::uint32_t>(regions.size()), regions.data());
 
     const vk::ImageMemoryBarrier to_shader_read{
         .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
@@ -1504,40 +1588,33 @@ void GpuCanvas::UpdateAtlasRegion(std::uint32_t x, std::uint32_t y, std::uint32_
         .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = *impl->atlas_image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        .image = *atlas_image,
+        .subresourceRange = range,
     };
-    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
-                        vk::PipelineStageFlagBits::eFragmentShader, {}, 0, nullptr, 0, nullptr, 1,
-                        &to_shader_read);
+    cmd->pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                         vk::PipelineStageFlagBits::eFragmentShader, {}, 0, nullptr, 0, nullptr, 1,
+                         &to_shader_read);
+    cmd->end();
 
-    cmd.end();
-
-    vk::UniqueFence fence;
-    try {
-        fence = impl->device->createFenceUnique(vk::FenceCreateInfo{});
-    } catch (const vk::SystemError&) {
-        impl->device->freeCommandBuffers(*impl->command_pool, 1, &cmd);
-        return;
-    }
-
+    const vk::CommandBuffer raw_cmd = *cmd;
     const vk::SubmitInfo submit{
         .commandBufferCount = 1,
-        .pCommandBuffers = &cmd,
+        .pCommandBuffers = &raw_cmd,
     };
-    if (impl->queue.submit(1, &submit, *fence) != vk::Result::eSuccess) {
-        impl->device->freeCommandBuffers(*impl->command_pool, 1, &cmd);
-        return;
+    if (queue.submit(1, &submit, *fence) != vk::Result::eSuccess) {
+        return false;
     }
     const vk::Fence raw_fence = *fence;
-    void(impl->device->waitForFences(1, &raw_fence, VK_TRUE, UINT64_MAX));
-    impl->device->freeCommandBuffers(*impl->command_pool, 1, &cmd);
+    void(device->waitForFences(1, &raw_fence, VK_TRUE, UINT64_MAX));
+    atlas_layout_initialized = true;
+    pending_uploads.clear();
+    retired_uploads.push_back({std::move(staging_buffer), std::move(staging_memory),
+                               std::move(fence), std::move(cmd), kRetiredUploadFrames});
 
-    if (static_cast<std::uint64_t>(width) * height > 5000) {
+    if (large_upload) {
         svcSleepThread(100'000'000);
     }
-
-    impl->atlas_layout_initialized = true;
+    return true;
 }
 
 std::uint32_t GpuCanvas::AtlasWidth() const {
@@ -1556,6 +1633,7 @@ void GpuCanvas::EndFrame() {
     vk::CommandBuffer command_buffer = impl->command_buffers[impl->image_index];
     command_buffer.endRenderPass();
     command_buffer.end();
+    void(impl->FlushAtlasUploads());
 
     const vk::Semaphore wait_semaphore = *impl->image_available[impl->frame_index];
     const vk::Semaphore signal_semaphore = *impl->render_finished[impl->frame_index];
@@ -1664,6 +1742,7 @@ void GpuCanvas::EndCapture() {
     GpuCanvas::Impl::CaptureTarget& target = impl->capture_targets[impl->capture_slot];
     target.command_buffer.endRenderPass();
     target.command_buffer.end();
+    void(impl->FlushAtlasUploads());
 
     const vk::SubmitInfo submit_info{
         .commandBufferCount = 1,

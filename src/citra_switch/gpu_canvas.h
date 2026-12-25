@@ -50,7 +50,7 @@ public:
 
     // pixels is RGBA8 (4 bytes/texel, width*height*4 total) regardless of full_color use - even
     // coverage-mask callers (glyphs, UI icons) must replicate their single channel into R=G=B=A.
-    void UpdateAtlasRegion(std::uint32_t x, std::uint32_t y, std::uint32_t width,
+    bool UpdateAtlasRegion(std::uint32_t x, std::uint32_t y, std::uint32_t width,
                            std::uint32_t height, const std::uint8_t* pixels);
     std::uint32_t AtlasWidth() const;
     std::uint32_t AtlasHeight() const;
