@@ -55,7 +55,7 @@ public:
     // this only ever adds coverage for glyphs not seen yet, never invalidates anything.
     void SetLanguage(int cfg_language);
 
-    const GlyphMetrics* GetGlyph(GpuCanvas& canvas, char32_t codepoint);
+    const GlyphMetrics* GetGlyph(GpuCanvas& canvas, char32_t codepoint, float scale = 1.0f);
     float LineHeight() const;
     float Ascender() const;
 
@@ -65,14 +65,16 @@ public:
     AtlasRegion ReserveAtlasRegion(GpuCanvas& canvas, std::uint32_t width, std::uint32_t height);
 
 private:
+    AtlasRegion ReserveRows(GpuCanvas& canvas, std::uint32_t width, std::uint32_t height,
+                            std::uint32_t row_limit);
+    bool UploadGlyph(GpuCanvas& canvas, const std::vector<std::uint8_t>& coverage,
+                     std::uint32_t width, std::uint32_t height, GlyphMetrics& metrics);
+    void RefreshFontMetrics();
+
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
 
-// scale multiplies every glyph's drawn size and advance (not re-rasterized - the shared atlas only
-// bakes one pixel size, so a scale below 1.0 just draws its glyphs smaller, which is a safe minify
-// since GpuCanvas's sampler is bilinear). Callers scaling text down should also scale
-// Ascender()/LineHeight() themselves when computing y - see ui_badge.cpp's DrawButtonBadge.
 float MeasureText(GlyphAtlas& atlas, GpuCanvas& canvas, std::string_view utf8, float scale = 1.0f);
 float DrawText(GpuCanvas& canvas, GlyphAtlas& atlas, float x, float y, std::string_view utf8,
               CanvasColor color, float scale = 1.0f);

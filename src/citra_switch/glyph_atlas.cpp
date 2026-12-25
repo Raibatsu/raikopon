@@ -2,20 +2,15 @@
 // Copyright(c) 2026: Raibatsu (hello@raibatsu.com)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <ft2build.h>
-#include FT_FREETYPE_H
-
 #include <algorithm>
-#include <array>
+#include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <switch.h>
 
-#include "citra_switch/config.h"
+#include "citra_switch/font_faces.h"
 #include "citra_switch/glyph_atlas.h"
 
 namespace SwitchFrontend {
@@ -55,22 +50,22 @@ char32_t DecodeUtf8(std::string_view text, std::size_t& index) {
     return codepoint;
 }
 
+constexpr std::uint32_t kGlyphPadding = 1;
+constexpr std::uint32_t kGlyphReservedRows = 512;
+constexpr float kMinGlyphPixels = 6.0f;
+constexpr float kMaxGlyphPixels = 128.0f;
+
 } // namespace
 
 struct GlyphAtlas::Impl {
-    FT_Library library = nullptr;
-    FT_Face face = nullptr;
-    // Faces loaded via SetLanguage() - the Switch OS's own shared font(s) for whatever UI
-    // language is active. Usually just Standard (Latin/Japanese/Cyrillic), but can be more for
-    // Korean/Chinese - see PlSharedFontType. Tried in order after `face` for any glyph it lacks.
-    std::vector<FT_Face> fallback_faces;
-    bool pl_initialized = false;
-    int current_language = -1;
+    FontFaces fonts;
     float pixel_height = 0.0f;
-    std::uint32_t pen_x = 2;
+    std::uint32_t pen_x = 4;
     std::uint32_t pen_y = 0;
-    std::uint32_t row_height = 0;
-    std::unordered_map<char32_t, GlyphMetrics> glyphs;
+    std::uint32_t row_height = 4;
+    float line_height = 0.0f;
+    float ascender = 0.0f;
+    std::unordered_map<std::uint64_t, GlyphMetrics> glyphs;
 };
 
 GlyphAtlas::GlyphAtlas() : impl(std::make_unique<Impl>()) {}
@@ -82,240 +77,108 @@ GlyphAtlas::~GlyphAtlas() {
 bool GlyphAtlas::Init(GpuCanvas& canvas, float pixel_height) {
     (void)canvas;
     impl->pixel_height = pixel_height;
-
-    if (FT_Init_FreeType(&impl->library) != 0) {
-        return false;
-    }
-
-    if (FT_New_Face(impl->library, "romfs:/GoogleSansFlex_24pt-Regular.ttf", 0, &impl->face) == 0) {
-        FT_Set_Pixel_Sizes(impl->face, 0, static_cast<FT_UInt>(pixel_height));
-    } else {
-        impl->face = nullptr;
-    }
-
-    if (R_SUCCEEDED(plInitialize(PlServiceType_User))) {
-        impl->pl_initialized = true;
-        // English (SetLanguage_ENUS's ordinal, 1) as a placeholder default - SetLanguage() is
-        // called separately once the caller knows the actual UI language (see citra_switch.cpp),
-        // this just guarantees `face`/fallback_faces aren't both empty if that call is skipped.
-        SetLanguage(1);
-    }
-
-    return impl->face != nullptr || !impl->fallback_faces.empty();
+    const bool loaded = impl->fonts.Init();
+    RefreshFontMetrics();
+    return loaded;
 }
 
 void GlyphAtlas::SetLanguage(int cfg_language) {
-    if (!impl->pl_initialized || impl->current_language == cfg_language) {
-        return;
-    }
-    impl->current_language = cfg_language;
-
-    for (FT_Face face : impl->fallback_faces) {
-        FT_Done_Face(face);
-    }
-    impl->fallback_faces.clear();
-
-    const auto load_font_data = [&](const PlFontData& font_data) {
-        FT_Face fallback_face = nullptr;
-        if (FT_New_Memory_Face(impl->library, static_cast<const FT_Byte*>(font_data.address),
-                               static_cast<FT_Long>(font_data.size), 0, &fallback_face) == 0) {
-            FT_Set_Pixel_Sizes(fallback_face, 0, static_cast<FT_UInt>(impl->pixel_height));
-            impl->fallback_faces.push_back(fallback_face);
-        }
-    };
-
-    // Standard ("Japan, US and Europe" per libnx) always loads first, unconditionally, regardless
-    // of which UI language is selected - this is the one font this app relied on before
-    // per-language loading existed, and 3DS game titles render in their native script no matter
-    // what UI language is active (a Japanese title still needs Japanese glyphs even with English
-    // UI selected), so it can never be conditional on the language pick below.
-    PlFontData standard{};
-    if (R_SUCCEEDED(plGetSharedFontByType(&standard, PlSharedFontType_Standard))) {
-        load_font_data(standard);
-    }
-
-    // libnx's ::SetLanguage enum (qualified here since it'd otherwise be shadowed by this very
-    // method's own name) has ordinal values identical to Service::CFG::SystemLanguage's for 0-11
-    // (both list Japanese, English, French, German, Italian, Spanish, ChineseSimplified, Korean,
-    // Dutch, Portuguese, Russian, ChineseTraditional in that exact order), so this cast is safe as
-    // long as cfg_language stays in that range - CycleSetting() already clamps it to [0, 11].
-    int set_language = cfg_language;
-    if (set_language < 0 || set_language > static_cast<int>(::SetLanguage_ZHTW)) {
-        set_language = static_cast<int>(::SetLanguage_ENUS);
-    }
-    u64 language_code = 0;
-    const Result make_code_result =
-        setMakeLanguageCode(static_cast<::SetLanguage>(set_language), &language_code);
-    if (R_FAILED(make_code_result)) {
-        ProbeLog(("setMakeLanguageCode(" + std::to_string(set_language) +
-                 ") failed: 0x" + std::to_string(make_code_result))
-                     .c_str());
-        return;
-    }
-
-    // Layers in whatever else this specific language needs on top of Standard - e.g. Korean adds
-    // PlSharedFontType_KO, Chinese adds the ChineseSimplified/Traditional (+ Ext) fonts. Standard
-    // itself is skipped here since it's already loaded above.
-    std::array<PlFontData, PlSharedFontType_Total> fonts{};
-    s32 total_fonts = 0;
-    const Result get_font_result = plGetSharedFont(
-        language_code, fonts.data(), static_cast<s32>(fonts.size()), &total_fonts);
-    if (R_FAILED(get_font_result)) {
-        ProbeLog(("plGetSharedFont(0x" + std::to_string(language_code) +
-                 ") failed: 0x" + std::to_string(get_font_result))
-                     .c_str());
-        return;
-    }
-    for (s32 i = 0; i < total_fonts; ++i) {
-        const PlFontData& font_data = fonts[static_cast<std::size_t>(i)];
-        if (font_data.type == static_cast<u32>(PlSharedFontType_Standard)) {
-            continue;
-        }
-        load_font_data(font_data);
-    }
+    impl->fonts.SetLanguage(cfg_language);
+    RefreshFontMetrics();
 }
 
 void GlyphAtlas::Shutdown() {
     impl->glyphs.clear();
-    if (impl->face != nullptr) {
-        FT_Done_Face(impl->face);
-        impl->face = nullptr;
-    }
-    for (FT_Face face : impl->fallback_faces) {
-        FT_Done_Face(face);
-    }
-    impl->fallback_faces.clear();
-    if (impl->library != nullptr) {
-        FT_Done_FreeType(impl->library);
-        impl->library = nullptr;
-    }
-    if (impl->pl_initialized) {
-        plExit();
-        impl->pl_initialized = false;
-    }
-    impl->current_language = -1;
-    impl->pen_x = 2;
+    impl->fonts.Shutdown();
+    impl->pen_x = 4;
     impl->pen_y = 0;
-    impl->row_height = 0;
+    impl->row_height = 4;
 }
 
-const GlyphMetrics* GlyphAtlas::GetGlyph(GpuCanvas& canvas, char32_t codepoint) {
-    const auto it = impl->glyphs.find(codepoint);
+bool GlyphAtlas::UploadGlyph(GpuCanvas& canvas, const std::vector<std::uint8_t>& coverage,
+                             std::uint32_t width, std::uint32_t height, GlyphMetrics& metrics) {
+    const std::uint32_t padded_w = width + kGlyphPadding * 2;
+    const std::uint32_t padded_h = height + kGlyphPadding * 2;
+    const AtlasRegion region = ReserveRows(canvas, padded_w, padded_h, canvas.AtlasHeight());
+    if (region.u1 <= region.u0) {
+        return false;
+    }
+
+    std::vector<std::uint8_t> packed(static_cast<std::size_t>(padded_w) * padded_h * 4, 0);
+    for (std::uint32_t row = 0; row < height; ++row) {
+        for (std::uint32_t col = 0; col < width; ++col) {
+            const std::size_t texel =
+                (static_cast<std::size_t>(row + kGlyphPadding) * padded_w + col + kGlyphPadding) * 4;
+            std::memset(packed.data() + texel,
+                        coverage[static_cast<std::size_t>(row) * width + col], 4);
+        }
+    }
+    if (!canvas.UpdateAtlasRegion(region.x, region.y, padded_w, padded_h, packed.data())) {
+        return false;
+    }
+
+    const float atlas_w = static_cast<float>(canvas.AtlasWidth());
+    const float atlas_h = static_cast<float>(canvas.AtlasHeight());
+    metrics.u0 = static_cast<float>(region.x + kGlyphPadding) / atlas_w;
+    metrics.v0 = static_cast<float>(region.y + kGlyphPadding) / atlas_h;
+    metrics.u1 = static_cast<float>(region.x + kGlyphPadding + width) / atlas_w;
+    metrics.v1 = static_cast<float>(region.y + kGlyphPadding + height) / atlas_h;
+    return true;
+}
+
+const GlyphMetrics* GlyphAtlas::GetGlyph(GpuCanvas& canvas, char32_t codepoint, float scale) {
+    const auto pixel_size = static_cast<std::uint32_t>(std::lround(
+        std::clamp(impl->pixel_height * scale, kMinGlyphPixels, kMaxGlyphPixels)));
+    const std::uint64_t key = (static_cast<std::uint64_t>(pixel_size) << 32) | codepoint;
+    const auto it = impl->glyphs.find(key);
     if (it != impl->glyphs.end()) {
         return &it->second;
     }
 
-    FT_Face active_face = nullptr;
-    FT_UInt glyph_index = 0;
-    if (impl->face != nullptr) {
-        glyph_index = FT_Get_Char_Index(impl->face, static_cast<FT_ULong>(codepoint));
-        if (glyph_index != 0) {
-            active_face = impl->face;
-        }
-    }
-    for (std::size_t i = 0; active_face == nullptr && i < impl->fallback_faces.size(); ++i) {
-        glyph_index = FT_Get_Char_Index(impl->fallback_faces[i], static_cast<FT_ULong>(codepoint));
-        if (glyph_index != 0) {
-            active_face = impl->fallback_faces[i];
-        }
-    }
-    if (active_face == nullptr) {
-        const std::uint32_t box_size =
-            static_cast<std::uint32_t>(std::max(2.0f, impl->pixel_height * 0.6f));
-        GlyphMetrics metrics{};
-        metrics.width = static_cast<float>(box_size);
-        metrics.height = static_cast<float>(box_size);
-        metrics.bearing_x = 1.0f;
-        metrics.bearing_y = static_cast<float>(box_size);
-        metrics.advance = static_cast<float>(box_size) + 2.0f;
-
-        const AtlasRegion region = ReserveAtlasRegion(canvas, box_size, box_size);
-        if (region.u1 > region.u0) {
-            std::vector<std::uint8_t> packed(static_cast<std::size_t>(box_size) * box_size * 4, 0);
-            constexpr std::uint32_t kBorder = 1;
-            for (std::uint32_t row = 0; row < box_size; ++row) {
-                for (std::uint32_t col = 0; col < box_size; ++col) {
-                    const bool on_border = row < kBorder || col < kBorder ||
-                                           row >= box_size - kBorder || col >= box_size - kBorder;
-                    if (on_border) {
-                        std::uint8_t* texel = packed.data() + (row * box_size + col) * 4;
-                        texel[0] = texel[1] = texel[2] = texel[3] = 255;
-                    }
-                }
-            }
-            canvas.UpdateAtlasRegion(region.x, region.y, box_size, box_size, packed.data());
-            metrics.u0 = region.u0;
-            metrics.v0 = region.v0;
-            metrics.u1 = region.u1;
-            metrics.v1 = region.v1;
-        }
-        return &impl->glyphs.emplace(codepoint, metrics).first->second;
-    }
-    if (FT_Load_Glyph(active_face, glyph_index, FT_LOAD_RENDER) != 0) {
+    Common::OverlayGlyphs::Glyph bitmap;
+    if (!impl->fonts.Rasterize(codepoint, pixel_size, bitmap)) {
         return nullptr;
     }
-
-    const FT_GlyphSlot slot = active_face->glyph;
-    const FT_Bitmap& bitmap = slot->bitmap;
-
     GlyphMetrics metrics{};
+    metrics.bearing_x = bitmap.bearing_x;
+    metrics.bearing_y = bitmap.bearing_y;
+    metrics.advance = bitmap.advance;
     metrics.width = static_cast<float>(bitmap.width);
-    metrics.height = static_cast<float>(bitmap.rows);
-    metrics.bearing_x = static_cast<float>(slot->bitmap_left);
-    metrics.bearing_y = static_cast<float>(slot->bitmap_top);
-    metrics.advance = static_cast<float>(slot->advance.x) / 64.0f;
-
-    if (bitmap.width > 0 && bitmap.rows > 0) {
-        const AtlasRegion region = ReserveAtlasRegion(canvas, bitmap.width, bitmap.rows);
-        if (region.u1 > region.u0) {
-            std::vector<std::uint8_t> packed(static_cast<std::size_t>(bitmap.width) *
-                                             bitmap.rows * 4);
-            const std::size_t pitch = static_cast<std::size_t>(std::abs(bitmap.pitch));
-            for (unsigned int row = 0; row < bitmap.rows; ++row) {
-                for (unsigned int col = 0; col < bitmap.width; ++col) {
-                    const std::uint8_t coverage = bitmap.buffer[row * pitch + col];
-                    std::uint8_t* texel = packed.data() + (row * bitmap.width + col) * 4;
-                    texel[0] = texel[1] = texel[2] = texel[3] = coverage;
-                }
-            }
-            canvas.UpdateAtlasRegion(region.x, region.y, bitmap.width, bitmap.rows, packed.data());
-
-            metrics.u0 = region.u0;
-            metrics.v0 = region.v0;
-            metrics.u1 = region.u1;
-            metrics.v1 = region.v1;
-        }
+    metrics.height = static_cast<float>(bitmap.height);
+    if (bitmap.width > 0 && bitmap.height > 0 &&
+        !UploadGlyph(canvas, bitmap.coverage, bitmap.width, bitmap.height, metrics)) {
+        metrics.width = 0.0f;
+        metrics.height = 0.0f;
     }
-
-    return &impl->glyphs.emplace(codepoint, metrics).first->second;
+    return &impl->glyphs.emplace(key, metrics).first->second;
 }
 
 AtlasRegion GlyphAtlas::ReserveAtlasRegion(GpuCanvas& canvas, std::uint32_t width,
                                            std::uint32_t height) {
-    if (width == 0 || height == 0) {
-        return {};
-    }
-    // A region wider or taller than the whole atlas can never fit, wrap or not - reject it
-    // outright rather than falling into the wrap-to-a-new-row branch below, which only re-checks
-    // the Y axis afterward and would otherwise hand back a region whose right edge is actually
-    // past the atlas's real width (an out-of-bounds GPU image write once something uploads to
-    // it), no different than the fully-legitimate "ran out of room" case below.
-    if (width > canvas.AtlasWidth() || height > canvas.AtlasHeight()) {
-        return {};
-    }
-    if (impl->pen_x + width > canvas.AtlasWidth()) {
-        impl->pen_x = 0;
-        impl->pen_y += impl->row_height + 1;
-        impl->row_height = 0;
-    }
-    if (impl->pen_y + height > canvas.AtlasHeight()) {
-        return {};
-    }
+    const std::uint32_t atlas_h = canvas.AtlasHeight();
+    return ReserveRows(canvas, width, height,
+                       atlas_h > kGlyphReservedRows ? atlas_h - kGlyphReservedRows : atlas_h);
+}
 
-    const std::uint32_t x = impl->pen_x;
-    const std::uint32_t y = impl->pen_y;
-    impl->pen_x += width + 1;
-    impl->row_height = std::max(impl->row_height, height);
+AtlasRegion GlyphAtlas::ReserveRows(GpuCanvas& canvas, std::uint32_t width, std::uint32_t height,
+                                    std::uint32_t row_limit) {
+    if (width == 0 || height == 0 || width > canvas.AtlasWidth()) {
+        return {};
+    }
+    std::uint32_t x = impl->pen_x;
+    std::uint32_t y = impl->pen_y;
+    std::uint32_t row_height = impl->row_height;
+    if (x + width > canvas.AtlasWidth()) {
+        x = 0;
+        y += row_height + 1;
+        row_height = 0;
+    }
+    if (y + height > row_limit) {
+        return {};
+    }
+    impl->pen_x = x + width + 1;
+    impl->pen_y = y;
+    impl->row_height = std::max(row_height, height);
 
     const float atlas_w = static_cast<float>(canvas.AtlasWidth());
     const float atlas_h = static_cast<float>(canvas.AtlasHeight());
@@ -329,24 +192,16 @@ AtlasRegion GlyphAtlas::ReserveAtlasRegion(GpuCanvas& canvas, std::uint32_t widt
     };
 }
 
+void GlyphAtlas::RefreshFontMetrics() {
+    impl->fonts.GetLineMetrics(impl->pixel_height, impl->line_height, impl->ascender);
+}
+
 float GlyphAtlas::LineHeight() const {
-    const FT_Face metrics_face =
-        impl->face != nullptr ? impl->face
-                              : (impl->fallback_faces.empty() ? nullptr : impl->fallback_faces[0]);
-    if (metrics_face == nullptr) {
-        return impl->pixel_height;
-    }
-    return static_cast<float>(metrics_face->size->metrics.height) / 64.0f;
+    return impl->line_height;
 }
 
 float GlyphAtlas::Ascender() const {
-    const FT_Face metrics_face =
-        impl->face != nullptr ? impl->face
-                              : (impl->fallback_faces.empty() ? nullptr : impl->fallback_faces[0]);
-    if (metrics_face == nullptr) {
-        return impl->pixel_height;
-    }
-    return static_cast<float>(metrics_face->size->metrics.ascender) / 64.0f;
+    return impl->ascender;
 }
 
 float MeasureText(GlyphAtlas& atlas, GpuCanvas& canvas, std::string_view utf8, float scale) {
@@ -354,9 +209,9 @@ float MeasureText(GlyphAtlas& atlas, GpuCanvas& canvas, std::string_view utf8, f
     std::size_t index = 0;
     while (index < utf8.size()) {
         const char32_t codepoint = DecodeUtf8(utf8, index);
-        const GlyphMetrics* glyph = atlas.GetGlyph(canvas, codepoint);
+        const GlyphMetrics* glyph = atlas.GetGlyph(canvas, codepoint, scale);
         if (glyph != nullptr) {
-            width += glyph->advance * scale;
+            width += glyph->advance;
         }
     }
     return width;
@@ -364,23 +219,24 @@ float MeasureText(GlyphAtlas& atlas, GpuCanvas& canvas, std::string_view utf8, f
 
 float DrawText(GpuCanvas& canvas, GlyphAtlas& atlas, float x, float y, std::string_view utf8,
               CanvasColor color, float scale) {
-    float pen_x = x;
-    const float baseline = y + atlas.Ascender() * scale;
+    const float start_x = std::round(x);
+    float pen_x = start_x;
+    const float baseline = std::round(y + atlas.Ascender() * scale);
     std::size_t index = 0;
     while (index < utf8.size()) {
         const char32_t codepoint = DecodeUtf8(utf8, index);
-        const GlyphMetrics* glyph = atlas.GetGlyph(canvas, codepoint);
+        const GlyphMetrics* glyph = atlas.GetGlyph(canvas, codepoint, scale);
         if (glyph == nullptr) {
             continue;
         }
         if (glyph->width > 0.0f && glyph->height > 0.0f) {
-            canvas.DrawTexturedQuad(pen_x + glyph->bearing_x * scale, baseline - glyph->bearing_y * scale,
-                                    glyph->width * scale, glyph->height * scale, glyph->u0, glyph->v0,
-                                    glyph->u1, glyph->v1, color);
+            canvas.DrawTexturedQuad(std::round(pen_x) + glyph->bearing_x,
+                                    baseline - glyph->bearing_y, glyph->width, glyph->height,
+                                    glyph->u0, glyph->v0, glyph->u1, glyph->v1, color);
         }
-        pen_x += glyph->advance * scale;
+        pen_x += glyph->advance;
     }
-    return pen_x - x;
+    return pen_x - start_x;
 }
 
 std::vector<std::string> WrapText(GpuCanvas& canvas, GlyphAtlas& atlas, std::string_view text,
