@@ -82,6 +82,14 @@ void ApplyCustomRect(const CustomRect& rect) {
     v.custom_top_screen_on_top = rect.top_on_top;
 }
 
+bool CustomRectFits(const CustomRect& rect) {
+    constexpr int kCanvasWidth = 1280;
+    constexpr int kCanvasHeight = 720;
+    return rect.top_x + rect.top_w <= kCanvasWidth && rect.top_y + rect.top_h <= kCanvasHeight &&
+           rect.bottom_x + rect.bottom_w <= kCanvasWidth &&
+           rect.bottom_y + rect.bottom_h <= kCanvasHeight;
+}
+
 GameOverrides ReadOverridesFile(std::uint64_t program_id) {
     GameOverrides overrides{};
     const std::string path = GameSettingsFile(program_id);
@@ -399,6 +407,9 @@ void BeginGameOverrides(std::uint64_t program_id) {
     if (s_active.custom_top_screen_on_top) {
         v.custom_top_screen_on_top = *s_active.custom_top_screen_on_top;
     }
+    if (!CustomRectFits(CurrentCustomRect())) {
+        ApplyCustomRect(s_pre_custom_rect);
+    }
     if (s_active.gyro_sensitivity_x || s_active.gyro_sensitivity_y) {
         SetGyroSensitivity(s_active.gyro_sensitivity_x.value_or(s_pre_gyro_x),
                            s_active.gyro_sensitivity_y.value_or(s_pre_gyro_y));
@@ -477,11 +488,12 @@ void BeginGameOverrides(std::uint64_t program_id) {
     }
     if (s_active.top_screen_opacity) {
         v.top_screen_opacity.SetGlobal(false);
-        v.top_screen_opacity = static_cast<u16>(*s_active.top_screen_opacity);
+        v.top_screen_opacity = static_cast<u16>(std::clamp(*s_active.top_screen_opacity, 0, 100));
     }
     if (s_active.bottom_screen_opacity) {
         v.bottom_screen_opacity.SetGlobal(false);
-        v.bottom_screen_opacity = static_cast<u16>(*s_active.bottom_screen_opacity);
+        v.bottom_screen_opacity =
+            static_cast<u16>(std::clamp(*s_active.bottom_screen_opacity, 0, 100));
     }
 
     if (s_active.layout_option || s_active.custom_top_x || s_active.custom_top_y ||
