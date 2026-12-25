@@ -58,6 +58,15 @@ struct ScreenInfo {
     vk::ImageView image_view;
 };
 
+struct UpscaleTarget {
+    u32 width;
+    u32 height;
+    vk::Image image;
+    vk::ImageView image_view;
+    VmaAllocation allocation;
+    bool active;
+};
+
 struct PresentUniformData {
     std::array<f32, 4 * 4> modelview;
     Common::Vec4f i_resolution;
@@ -66,12 +75,14 @@ struct PresentUniformData {
     int screen_id_r = 0;
     int layer = 0;
     int reverse_interlaced = 0;
+    f32 sharpness = 0.0f;
 };
-static_assert(sizeof(PresentUniformData) == 112,
+static_assert(sizeof(PresentUniformData) == 116,
               "PresentUniformData does not structure in shader!");
 
 class RendererVulkan : public VideoCore::RendererBase {
-    static constexpr std::size_t PRESENT_PIPELINES = 3;
+    static constexpr std::size_t PRESENT_PIPELINES = 4;
+    static constexpr u32 FSR_PIPELINE = 3;
 
 public:
     explicit RendererVulkan(Core::System& system, Pica::PicaCore& pica, Frontend::EmuWindow& window,
@@ -116,6 +127,10 @@ private:
     void RenderScreenshot();
     void RenderScreenshotWithStagingCopy();
     bool TryRenderScreenshotWithHostMemory();
+    void PrepareUpscaling(const Layout::FramebufferLayout& layout);
+    void UpscaleScreen(u32 screen_id, const Common::Rectangle<u32>& rect,
+                       Layout::DisplayOrientation orientation);
+    bool ResizeUpscaleTarget(UpscaleTarget& target, u32 width, u32 height);
     void PrepareDraw(Frame* frame, const Layout::FramebufferLayout& layout);
     void RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
                         bool flipped);
@@ -209,6 +224,8 @@ private:
     u32 current_pipeline = 0;
 
     std::array<ScreenInfo, 3> screen_infos{};
+    std::array<UpscaleTarget, 3> upscale_targets{};
+    bool use_fsr = false;
     PresentUniformData draw_info{};
     vk::ClearColorValue clear_color{};
 

@@ -14,6 +14,7 @@
 #include "common/shader_compile_stats.h"
 #include "core/core.h"
 #include "core/frontend/emu_window.h"
+#include "core/frontend/framebuffer_layout.h"
 #include "video_core/gpu.h"
 #include "video_core/overlay.h"
 #include "video_core/pica/pica_core.h"
@@ -23,6 +24,7 @@
 
 #include "video_core/host_shaders/vulkan_present_anaglyph_frag.h"
 #include "video_core/host_shaders/vulkan_present_frag.h"
+#include "video_core/host_shaders/vulkan_present_fsr_frag.h"
 #include "video_core/host_shaders/vulkan_present_interlaced_frag.h"
 #include "video_core/host_shaders/vulkan_present_vert.h"
 
@@ -183,6 +185,11 @@ RendererVulkan::~RendererVulkan() {
         vmaDestroyImage(instance.GetAllocator(), info.texture.image, info.texture.allocation);
     }
 
+    for (auto& target : upscale_targets) {
+        device.destroyImageView(target.image_view);
+        vmaDestroyImage(instance.GetAllocator(), target.image, target.allocation);
+    }
+
     device.destroyPipeline(cursor_pipeline);
     device.destroyShaderModule(cursor_vertex_shader);
     device.destroyShaderModule(cursor_fragment_shader);
@@ -225,8 +232,123 @@ void RendererVulkan::PrepareRendertarget() {
     }
 }
 
+bool RendererVulkan::ResizeUpscaleTarget(UpscaleTarget& target, u32 width, u32 height) {
+    if (target.image_view && target.width == width && target.height == height) {
+        return true;
+    }
+
+    const vk::Device device = instance.GetDevice();
+    if (target.image) {
+        main_present_window.WaitPresent();
+        scheduler.Finish();
+        device.destroyImageView(target.image_view);
+        vmaDestroyImage(instance.GetAllocator(), target.image, target.allocation);
+    }
+    target = {};
+
+    const vk::Format format = instance.GetTraits(VideoCore::PixelFormat::RGBA8).native;
+    const VkImageCreateInfo image_info = static_cast<VkImageCreateInfo>(vk::ImageCreateInfo{
+        .imageType = vk::ImageType::e2D,
+        .format = format,
+        .extent = {width, height, 1},
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = vk::SampleCountFlagBits::e1,
+        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eColorAttachment,
+    });
+    const VmaAllocationCreateInfo alloc_info = {
+        .flags = VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
+    };
+    VkImage image{};
+    if (vmaCreateImage(instance.GetAllocator(), &image_info, &alloc_info, &image,
+                       &target.allocation, nullptr) != VK_SUCCESS) [[unlikely]] {
+        LOG_ERROR(Render_Vulkan, "Failed allocating {}x{} upscaling target", width, height);
+        target = {};
+        return false;
+    }
+    target.image = vk::Image{image};
+
+    const vk::ImageViewCreateInfo view_info = {
+        .image = target.image,
+        .viewType = vk::ImageViewType::e2D,
+        .format = format,
+        .subresourceRange{
+            .aspectMask = vk::ImageAspectFlagBits::eColor,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+    };
+    if (device.createImageView(&view_info, nullptr, &target.image_view) != vk::Result::eSuccess)
+        [[unlikely]] {
+        LOG_ERROR(Render_Vulkan, "Failed creating {}x{} upscaling target view", width, height);
+        vmaDestroyImage(instance.GetAllocator(), target.image, target.allocation);
+        target = {};
+        return false;
+    }
+    target.width = width;
+    target.height = height;
+    return true;
+}
+
+void RendererVulkan::UpscaleScreen(u32 screen_id, const Common::Rectangle<u32>& rect,
+                                   Layout::DisplayOrientation orientation) {
+    const ScreenInfo& screen_info = screen_infos[screen_id];
+    if (!screen_info.image_view) [[unlikely]] {
+        return;
+    }
+
+    const bool is_portrait = orientation == Layout::DisplayOrientation::Portrait ||
+                             orientation == Layout::DisplayOrientation::PortraitFlipped;
+    const u32 width = is_portrait ? rect.GetWidth() : rect.GetHeight();
+    const u32 height = is_portrait ? rect.GetHeight() : rect.GetWidth();
+    const u32 scale_factor = GetResolutionScaleFactor();
+    if (width <= screen_info.texture.width * scale_factor &&
+        height <= screen_info.texture.height * scale_factor) {
+        return;
+    }
+
+    UpscaleTarget& target = upscale_targets[screen_id];
+    if (!ResizeUpscaleTarget(target, width, height)) {
+        return;
+    }
+    rasterizer.GetBlitHelper().UpscaleScreen(screen_info.image_view, screen_info.texcoords,
+                                             target.image, target.image_view, {width, height});
+    target.active = true;
+}
+
+void RendererVulkan::PrepareUpscaling(const Layout::FramebufferLayout& layout) {
+    for (auto& target : upscale_targets) {
+        target.active = false;
+    }
+    use_fsr = Settings::values.texture_filter.GetValue() == Settings::TextureFilter::FSR &&
+              layout.render_3d_mode == Settings::StereoRenderOption::Off && current_pipeline == 0;
+    draw_info.sharpness = static_cast<f32>(Settings::values.fsr_sharpness.GetValue()) / 100.0f;
+    if (!use_fsr || !instance.IsDynamicRenderingSupported()) {
+        return;
+    }
+
+    const bool custom_layout =
+        Settings::values.layout_option.GetValue() == Settings::LayoutOption::CustomLayout;
+    const auto upscale = [&](u32 screen_id, const Common::Rectangle<u32>& screen, int rotation) {
+        UpscaleScreen(screen_id, Layout::RotatedScreenRect(screen, rotation),
+                      Layout::OrientationForRotation(rotation, layout.GetOrientation()));
+    };
+    if (layout.top_screen_enabled) {
+        upscale(static_cast<u32>(Settings::values.mono_render_option.GetValue()),
+                layout.top_screen,
+                custom_layout ? Settings::values.custom_top_rotation.GetValue() : 0);
+    }
+    if (layout.bottom_screen_enabled) {
+        upscale(2, layout.bottom_screen,
+                custom_layout ? Settings::values.custom_bottom_rotation.GetValue() : 0);
+    }
+}
+
 void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& layout) {
-    const auto sampler = present_samplers[!Settings::values.filter_mode.GetValue()];
+    const auto sampler = present_samplers[!use_fsr && !Settings::values.filter_mode.GetValue()];
     const auto present_set = present_heap.Commit();
     for (u32 index = 0; index < screen_infos.size(); index++) {
         if (!screen_infos[index].image_view) [[unlikely]] {
@@ -235,14 +357,17 @@ void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& 
             // sampling from this index, so just leave its descriptor slot unwritten.
             continue;
         }
-        update_queue.AddImageSampler(present_set, 0, index, screen_infos[index].image_view,
-                                     sampler);
+        const UpscaleTarget& target = upscale_targets[index];
+        update_queue.AddImageSampler(
+            present_set, 0, index,
+            target.active ? target.image_view : screen_infos[index].image_view, sampler);
     }
 
     renderpass_cache.EndRendering();
     scheduler.Record([this, layout, frame, present_set,
                       renderpass = main_present_window.Renderpass(),
-                      index = current_pipeline](vk::CommandBuffer cmdbuf) {
+                      index = use_fsr ? FSR_PIPELINE : current_pipeline](
+                         vk::CommandBuffer cmdbuf) {
         const vk::Viewport viewport = {
             .x = 0.0f,
             .y = 0.0f,
@@ -361,6 +486,8 @@ void RendererVulkan::CompileShaders() {
                                  vk::ShaderStageFlagBits::eFragment, device, preamble);
     present_shaders[2] = Compile(HostShaders::VULKAN_PRESENT_INTERLACED_FRAG,
                                  vk::ShaderStageFlagBits::eFragment, device, preamble);
+    present_shaders[FSR_PIPELINE] = Compile(HostShaders::VULKAN_PRESENT_FSR_FRAG,
+                                            vk::ShaderStageFlagBits::eFragment, device, preamble);
 
     cursor_vertex_shader =
         Compile(HostShaders::VULKAN_CURSOR_VERT, vk::ShaderStageFlagBits::eVertex, device);
@@ -1344,7 +1471,9 @@ void RendererVulkan::DrawSingleScreen(u32 screen_id, float x, float y, float w, 
         // resolution change) - skip drawing this screen for now rather than binding a null view.
         return;
     }
-    const auto& texcoords = screen_info.texcoords;
+    const Common::Rectangle<f32> texcoords = upscale_targets[screen_id].active
+                                                 ? Common::Rectangle<f32>{0.f, 0.f, 1.f, 1.f}
+                                                 : screen_info.texcoords;
 
     std::array<ScreenRectVertex, 4> vertices;
     switch (orientation) {
@@ -1643,6 +1772,7 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
     OverlayDraw hold_progress_ring = PrepareHoldProgressRing(layout);
     OverlayDraw layout_editor = PrepareLayoutEditor(layout);
 
+    PrepareUpscaling(layout);
     PrepareDraw(frame, layout);
 
     const auto& top_screen = layout.top_screen;

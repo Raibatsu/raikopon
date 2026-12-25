@@ -23,6 +23,7 @@ set(SHADER_FILES
     vulkan_present.frag
     vulkan_present.vert
     vulkan_present_anaglyph.frag
+    vulkan_present_fsr.frag
     vulkan_present_interlaced.frag
     vulkan_ubershader.vert
     vulkan_ubershader.frag
