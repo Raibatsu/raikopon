@@ -1197,7 +1197,7 @@ void RendererVulkan::ConfigureFramebufferTexture(TextureInfo& texture,
         .mipLevels = 1,
         .arrayLayers = 1,
         .samples = vk::SampleCountFlagBits::e1,
-        .usage = vk::ImageUsageFlagBits::eSampled,
+        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
     };
 
     const VmaAllocationCreateInfo alloc_info = {
@@ -1257,6 +1257,7 @@ void RendererVulkan::ConfigureFramebufferTexture(TextureInfo& texture,
     texture.width = framebuffer.width;
     texture.height = framebuffer.height;
     texture.format = framebuffer.color_format;
+    FillScreen(Common::Vec3<u8>{0, 0, 0}, texture);
 }
 
 void RendererVulkan::FillScreen(Common::Vec3<u8> color, const TextureInfo& texture) {
