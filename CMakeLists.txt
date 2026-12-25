@@ -232,6 +232,7 @@ if (DEKOPON)
 
     # Source-level platform define for #ifdef __SWITCH__
     add_definitions(-D__SWITCH__)
+    add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=)
 endif()
 
 # Pass the following values to C++ land
