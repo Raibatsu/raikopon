@@ -75,9 +75,21 @@ float s_pinch_span = 0.0f;
 Rect s_pinch_start{};
 
 // Restored by CloseLayoutEditor(false).
-Rect s_entry_top{};
-Rect s_entry_bottom{};
-Settings::LayoutOption s_entry_layout{};
+struct EntryState {
+    Rect top{};
+    Rect bottom{};
+    int top_opacity{};
+    int bottom_opacity{};
+    int top_rotation{};
+    int bottom_rotation{};
+    bool top_on_top{};
+    Settings::LayoutOption layout{};
+    bool swap_screen{};
+    bool upright_screen{};
+    bool upright_screen_flipped{};
+    Settings::SmallScreenPosition small_screen_position{};
+};
+EntryState s_entry{};
 
 // Wall-clock time of the last UpdateLayoutEditor call, so move/resize/opacity speeds can be
 // expressed per second rather than per call (see kMaxDeltaSeconds's comment above).
@@ -204,6 +216,40 @@ void ApplyDefaults() {
     SetBottomRect({(kCanvasWidth - 480) / 2, 360, 480, 360});
     SetOpacity(Grab::Top, 100);
     SetOpacity(Grab::Bottom, 100);
+}
+
+void CaptureEntryState() {
+    const auto& v = Settings::values;
+    s_entry = {
+        .top = GetTopRect(),
+        .bottom = GetBottomRect(),
+        .top_opacity = GetOpacity(Grab::Top),
+        .bottom_opacity = GetOpacity(Grab::Bottom),
+        .top_rotation = GetRotation(Grab::Top),
+        .bottom_rotation = GetRotation(Grab::Bottom),
+        .top_on_top = v.custom_top_screen_on_top.GetValue(),
+        .layout = v.layout_option.GetValue(),
+        .swap_screen = v.swap_screen.GetValue(),
+        .upright_screen = v.upright_screen.GetValue(),
+        .upright_screen_flipped = v.upright_screen_flipped.GetValue(),
+        .small_screen_position = v.small_screen_position.GetValue(),
+    };
+}
+
+void RestoreEntryState() {
+    auto& v = Settings::values;
+    SetTopRect(s_entry.top);
+    SetBottomRect(s_entry.bottom);
+    SetOpacity(Grab::Top, s_entry.top_opacity);
+    SetOpacity(Grab::Bottom, s_entry.bottom_opacity);
+    SetRotation(Grab::Top, s_entry.top_rotation);
+    SetRotation(Grab::Bottom, s_entry.bottom_rotation);
+    v.custom_top_screen_on_top = s_entry.top_on_top;
+    v.layout_option = s_entry.layout;
+    v.swap_screen = s_entry.swap_screen;
+    v.upright_screen = s_entry.upright_screen;
+    v.upright_screen_flipped = s_entry.upright_screen_flipped;
+    v.small_screen_position = s_entry.small_screen_position;
 }
 
 void Publish() {
@@ -340,22 +386,19 @@ namespace {
 
 void OpenLayoutEditorCommon() {
     auto& v = Settings::values;
-    s_entry_layout = v.layout_option.GetValue();
-    s_entry_top = GetTopRect();
-    s_entry_bottom = GetBottomRect();
+    CaptureEntryState();
+    BeginFieldOverride(OverrideField::ScreenLayout);
 
-    const Rect top = Clamp(s_entry_top);
-    const Rect bottom = Clamp(s_entry_bottom);
-    const bool fits = top.x == s_entry_top.x && top.y == s_entry_top.y &&
-                      top.w == s_entry_top.w && top.h == s_entry_top.h &&
-                      bottom.x == s_entry_bottom.x && bottom.y == s_entry_bottom.y &&
-                      bottom.w == s_entry_bottom.w && bottom.h == s_entry_bottom.h;
+    const auto is_clamped = [](const Rect& r) {
+        const Rect c = Clamp(r);
+        return c.x == r.x && c.y == r.y && c.w == r.w && c.h == r.h;
+    };
+    const bool fits = is_clamped(s_entry.top) && is_clamped(s_entry.bottom);
     if (!fits) {
         LOG_WARNING(Frontend, "Layout editor: entry rects out of canvas bounds, applying defaults");
         ApplyDefaults();
     }
 
-    BeginFieldOverride(OverrideField::ScreenLayout);
     v.layout_option = Settings::LayoutOption::CustomLayout;
 
     s_active = true;
@@ -407,17 +450,16 @@ void CloseLayoutEditor(bool save) {
     if (!s_active) {
         return;
     }
-    auto& v = Settings::values;
+    const bool game_ended =
+        !s_standalone && !Core::System::GetInstance().IsPoweredOn();
     if (save) {
         // layout_option is already CustomLayout; snapshotting here records both it and the rects
         // against this title.
         MarkGameOverride(OverrideField::ScreenLayout);
         FlushGameOverrides();
         SyncScreenLayoutIndex();
-    } else {
-        SetTopRect(s_entry_top);
-        SetBottomRect(s_entry_bottom);
-        v.layout_option = s_entry_layout;
+    } else if (!game_ended) {
+        RestoreEntryState();
     }
 
     s_active = false;
