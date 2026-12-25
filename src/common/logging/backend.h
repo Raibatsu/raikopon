@@ -32,6 +32,8 @@ void DisableLoggingInTests();
  */
 void SetGlobalFilter(const Filter& filter);
 
+void Disable();
+
 /**
  * Only allow messages that match the specified regex. The regex is matched against the final log
  * text.
