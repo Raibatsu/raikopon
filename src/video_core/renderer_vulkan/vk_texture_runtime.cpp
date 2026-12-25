@@ -124,6 +124,39 @@ u32 UnpackDepthStencil(const VideoCore::StagingData& data, vk::Format dest) {
     return depth_offset;
 }
 
+void ExpandDepthStencil(std::span<const u8> pixels, u32 width, u32 height, u32 scale,
+                        vk::Format dest, std::span<u8> out) {
+    const u32 scaled_width = width * scale;
+    const std::size_t depth_pitch = static_cast<std::size_t>(scaled_width) * 4;
+    u8* depth_row = out.data();
+    u8* stencil_row = out.data() + depth_pitch * height * scale;
+    const u8* source = pixels.data();
+
+    for (u32 y = 0; y < height; y++) {
+        u8* depth = depth_row;
+        u8* stencil = stencil_row;
+        for (u32 x = 0; x < width; x++, source += 4) {
+            const u32 d24s8 = VideoCore::LoadFromBytes<u32>(source);
+            u32 value = d24s8 >> 8;
+            if (dest == vk::Format::eD32SfloatS8Uint) {
+                value = std::bit_cast<u32>((d24s8 >> 8) / 16777215.f);
+            }
+            for (u32 i = 0; i < scale; i++, depth += 4) {
+                std::memcpy(depth, &value, 4);
+            }
+            std::memset(stencil, static_cast<int>(d24s8 & 0xFF), scale);
+            stencil += scale;
+        }
+        for (u32 i = 1; i < scale; i++) {
+            std::memcpy(depth_row + depth_pitch * i, depth_row, depth_pitch);
+            std::memcpy(stencil_row + static_cast<std::size_t>(scaled_width) * i, stencil_row,
+                        scaled_width);
+        }
+        depth_row += depth_pitch * scale;
+        stencil_row += static_cast<std::size_t>(scaled_width) * scale;
+    }
+}
+
 void MakeInitBarriers(vk::ImageAspectFlags aspect, u32 num_images,
                       std::span<const vk::Image> images,
                       std::span<vk::ImageMemoryBarrier> out_barriers) {
@@ -961,6 +994,14 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
 
     runtime.renderpass_cache.EndRendering();
 
+    std::vector<u8> depth_pixels;
+    if (res_scale != 1 && pixel_format == PixelFormat::D24S8 && !traits.blit_support) {
+        const std::size_t pixel_bytes =
+            static_cast<std::size_t>(upload.texture_rect.GetWidth()) *
+            upload.texture_rect.GetHeight() * 4;
+        depth_pixels.assign(staging.mapped.begin(), staging.mapped.begin() + pixel_bytes);
+    }
+
     scheduler.Record([buffer = runtime.upload_buffer.Handle(), format = traits.native, params,
                       staging, upload](vk::CommandBuffer cmdbuf) {
         boost::container::static_vector<vk::BufferImageCopy, 2> buffer_image_copies;
@@ -1026,6 +1067,13 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
     if (res_scale != 1 && !handles[Type::Scaled]) [[unlikely]] {
         res_scale = 1;
         current = Type::Base;
+    } else if (!depth_pixels.empty()) {
+        if (!UploadScaledDepthStencil(upload, depth_pixels)) [[unlikely]] {
+            scheduler.Finish();
+            handles[Type::Scaled].Destroy();
+            res_scale = 1;
+            current = Type::Base;
+        }
     } else if (res_scale != 1) {
         const VideoCore::TextureBlit blit = {
             .src_level = upload.texture_level,
@@ -1043,6 +1091,76 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
             }
         }
     }
+}
+
+bool Surface::UploadScaledDepthStencil(const VideoCore::BufferTextureCopy& upload,
+                                       std::span<const u8> pixels) {
+    const vk::Image image = Image(Type::Scaled);
+    const bool format_supported = traits.native == vk::Format::eD24UnormS8Uint ||
+                                  traits.native == vk::Format::eD32SfloatS8Uint;
+    const u32 width = upload.texture_rect.GetWidth();
+    const u32 height = upload.texture_rect.GetHeight();
+    const u64 scaled_pixels = static_cast<u64>(width) * height * res_scale * res_scale;
+    const u64 scaled_size = scaled_pixels * 5;
+    if (!image || !format_supported || scaled_size > UPLOAD_BUFFER_SIZE / 2) [[unlikely]] {
+        return false;
+    }
+
+    const VideoCore::StagingData staging =
+        runtime.FindStaging(static_cast<u32>(scaled_size), true);
+    ExpandDepthStencil(pixels, width, height, res_scale, traits.native, staging.mapped);
+    runtime.upload_buffer.Commit(staging.size);
+
+    const auto rect = upload.texture_rect * res_scale;
+    vk::BufferImageCopy depth_copy = {
+        .bufferOffset = staging.offset,
+        .bufferRowLength = rect.GetWidth(),
+        .bufferImageHeight = rect.GetHeight(),
+        .imageSubresource{
+            .aspectMask = vk::ImageAspectFlagBits::eDepth,
+            .mipLevel = upload.texture_level,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .imageOffset = {static_cast<s32>(rect.left), static_cast<s32>(rect.bottom), 0},
+        .imageExtent = {rect.GetWidth(), rect.GetHeight(), 1},
+    };
+    vk::BufferImageCopy stencil_copy = depth_copy;
+    stencil_copy.bufferOffset += scaled_pixels * 4;
+    stencil_copy.imageSubresource.aspectMask = vk::ImageAspectFlagBits::eStencil;
+
+    scheduler.Record([buffer = runtime.upload_buffer.Handle(), image,
+                      copies = std::array{depth_copy, stencil_copy},
+                      range = MakeSubresourceRange(Aspect(), upload.texture_level),
+                      access = AccessFlags(),
+                      stages = PipelineStageFlags()](vk::CommandBuffer cmdbuf) {
+        const vk::ImageMemoryBarrier read_barrier = {
+            .srcAccessMask = access,
+            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .oldLayout = vk::ImageLayout::eGeneral,
+            .newLayout = vk::ImageLayout::eTransferDstOptimal,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange = range,
+        };
+        const vk::ImageMemoryBarrier write_barrier = {
+            .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .dstAccessMask = access,
+            .oldLayout = vk::ImageLayout::eTransferDstOptimal,
+            .newLayout = vk::ImageLayout::eGeneral,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange = range,
+        };
+        cmdbuf.pipelineBarrier(stages, vk::PipelineStageFlagBits::eTransfer,
+                               vk::DependencyFlagBits::eByRegion, {}, {}, read_barrier);
+        cmdbuf.copyBufferToImage(buffer, image, vk::ImageLayout::eTransferDstOptimal, copies);
+        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, stages,
+                               vk::DependencyFlagBits::eByRegion, {}, {}, write_barrier);
+    });
+    return true;
 }
 
 void Surface::UploadCustom(const VideoCore::Material* material, u32 level) {
@@ -1221,6 +1339,11 @@ void Surface::ScaleUp(u32 new_scale) {
     }
     if (!Image(Type::Base)) [[unlikely]] {
         return;
+    }
+
+    if (handles[Type::Scaled] || handles[Type::Copy]) {
+        runtime.renderpass_cache.EndRendering();
+        scheduler.Finish();
     }
 
     const u32 old_scale = res_scale;

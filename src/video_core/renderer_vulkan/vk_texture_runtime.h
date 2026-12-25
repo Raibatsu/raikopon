@@ -283,6 +283,9 @@ private:
     /// Performs blit between the scaled/unscaled images
     bool BlitScale(const VideoCore::TextureBlit& blit, bool up_scale);
 
+    bool UploadScaledDepthStencil(const VideoCore::BufferTextureCopy& upload,
+                                  std::span<const u8> pixels);
+
     /// Downloads scaled depth stencil data
     void DepthStencilDownload(const VideoCore::BufferTextureCopy& download,
                               const VideoCore::StagingData& staging);
