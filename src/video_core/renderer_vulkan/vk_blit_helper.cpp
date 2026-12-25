@@ -664,7 +664,7 @@ vk::Pipeline BlitHelper::MakeDepthStencilBlitPipeline() {
 
 bool BlitHelper::Filter(Surface& surface, const VideoCore::TextureBlit& blit) {
     const auto filter = Settings::values.texture_filter.GetValue();
-    if (filter == Settings::TextureFilter::NoFilter) {
+    if (filter == TextureFilter::NoFilter || filter == TextureFilter::FSR) {
         return false;
     }
     if (blit.src_level != 0) {

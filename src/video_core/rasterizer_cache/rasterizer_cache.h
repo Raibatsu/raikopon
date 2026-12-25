@@ -32,13 +32,18 @@ constexpr auto RangeFromInterval(const auto& map, const auto& interval) {
     return boost::make_iterator_range(map.equal_range(interval));
 }
 
+inline Settings::TextureFilter ActiveTextureFilter() {
+    const auto filter = Settings::values.texture_filter.GetValue();
+    return filter == Settings::TextureFilter::FSR ? Settings::TextureFilter::NoFilter : filter;
+}
+
 template <class T>
 RasterizerCache<T>::RasterizerCache(Memory::MemorySystem& memory_,
                                     CustomTexManager& custom_tex_manager_, Runtime& runtime_,
                                     Pica::RegsInternal& regs_, RendererBase& renderer_)
     : memory{memory_}, custom_tex_manager{custom_tex_manager_}, runtime{runtime_}, regs{regs_},
       renderer{renderer_}, resolution_scale_factor{renderer.GetResolutionScaleFactor()},
-      filter{Settings::values.texture_filter.GetValue()},
+      filter{ActiveTextureFilter()},
       dump_textures{Settings::values.dump_textures.GetValue()},
       use_custom_textures{Settings::values.custom_textures.GetValue()} {
     using TextureConfig = Pica::TexturingRegs::TextureConfig;
@@ -105,7 +110,7 @@ void RasterizerCache<T>::TickFrame() {
     custom_tex_manager.TickFrame();
     RunGarbageCollector();
 
-    const auto new_filter = Settings::values.texture_filter.GetValue();
+    const auto new_filter = ActiveTextureFilter();
     if (filter != new_filter) [[unlikely]] {
         filter = new_filter;
         UnregisterAll();

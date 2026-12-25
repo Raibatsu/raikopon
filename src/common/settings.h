@@ -124,6 +124,7 @@ enum class TextureFilter : u32 {
     ScaleForce = 3,
     xBRZ = 4,
     MMPX = 5,
+    FSR = 6,
 };
 
 enum class TextureSampling : u32 {
@@ -577,6 +578,7 @@ struct Values {
     SwitchableSetting<double, true> frame_limit{100, 0, 1000, Keys::frame_limit};
     SwitchableSetting<double, true> turbo_limit{200, 0, 1000, Keys::turbo_limit};
     SwitchableSetting<TextureFilter> texture_filter{TextureFilter::NoFilter, Keys::texture_filter};
+    SwitchableSetting<s32, true> fsr_sharpness{85, 0, 100, Keys::fsr_sharpness};
     SwitchableSetting<TextureSampling> texture_sampling{TextureSampling::GameControlled,
                                                         Keys::texture_sampling};
     SwitchableSetting<u16, true> delay_game_render_thread_us{0, 0, 65000,

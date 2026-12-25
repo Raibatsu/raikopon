@@ -57,6 +57,8 @@ std::string_view GetTextureFilterName(TextureFilter filter) {
         return "xBRZ";
     case TextureFilter::MMPX:
         return "MMPX";
+    case TextureFilter::FSR:
+        return "FSR 1.0";
     default:
         return "Invalid";
     }
@@ -118,6 +120,7 @@ void LogSettings() {
     log_setting("Renderer_PostProcessingShader", values.pp_shader_name.GetValue());
     log_setting("Renderer_FilterMode", values.filter_mode.GetValue());
     log_setting("Renderer_TextureFilter", GetTextureFilterName(values.texture_filter.GetValue()));
+    log_setting("Renderer_FsrSharpness", values.fsr_sharpness.GetValue());
     log_setting("Renderer_TextureSampling",
                 GetTextureSamplingName(values.texture_sampling.GetValue()));
     log_setting("Renderer_DelayGameRenderThreadUs", values.delay_game_render_thread_us.GetValue());
@@ -237,6 +240,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.frame_limit.SetGlobal(true);
     values.show_fps.SetGlobal(true);
     values.texture_filter.SetGlobal(true);
+    values.fsr_sharpness.SetGlobal(true);
     values.texture_sampling.SetGlobal(true);
     values.delay_game_render_thread_us.SetGlobal(true);
     values.simulate_3ds_gpu_timings.SetGlobal(true);

@@ -61,6 +61,7 @@ foreach(KEY IN ITEMS
     "frame_limit"
     "turbo_limit"
     "texture_filter"
+    "fsr_sharpness"
     "texture_sampling"
     "delay_game_render_thread_us"
     "simulate_3ds_gpu_timings"
