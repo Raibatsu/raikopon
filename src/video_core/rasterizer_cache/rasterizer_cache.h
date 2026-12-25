@@ -847,21 +847,48 @@ FramebufferHelper<T> RasterizerCache<T>::GetFramebufferSurfaces(bool using_color
         fb_rect = slot_surfaces[color_id].GetScaledRect();
     }
 
-    if (color_id) {
-        // Validation can grow slot_surfaces, reference lifetime should expire after validation
-        Surface& color_surface = slot_surfaces[color_id];
-        color_level = color_surface.LevelOf(color_params.addr);
-        color_surface.flags |= SurfaceFlagBits::RenderTarget;
-        ValidateSurface(color_id, boost::icl::first(color_vp_interval),
-                        boost::icl::length(color_vp_interval));
-    }
-    if (depth_id) {
-        // Validation can grow slot_surfaces, reference lifetime should expire after validation
-        Surface& depth_surface = slot_surfaces[depth_id];
-        depth_level = depth_surface.LevelOf(depth_params.addr);
-        depth_surface.flags |= SurfaceFlagBits::RenderTarget;
-        ValidateSurface(depth_id, boost::icl::first(depth_vp_interval),
-                        boost::icl::length(depth_vp_interval));
+    const auto validate_targets = [&] {
+        if (color_id) {
+            // Validation can grow slot_surfaces, reference lifetime should expire after validation
+            Surface& color_surface = slot_surfaces[color_id];
+            color_level = color_surface.LevelOf(color_params.addr);
+            color_surface.flags |= SurfaceFlagBits::RenderTarget;
+            ValidateSurface(color_id, boost::icl::first(color_vp_interval),
+                            boost::icl::length(color_vp_interval));
+        }
+        if (depth_id) {
+            // Validation can grow slot_surfaces, reference lifetime should expire after validation
+            Surface& depth_surface = slot_surfaces[depth_id];
+            depth_level = depth_surface.LevelOf(depth_params.addr);
+            depth_surface.flags |= SurfaceFlagBits::RenderTarget;
+            ValidateSurface(depth_id, boost::icl::first(depth_vp_interval),
+                            boost::icl::length(depth_vp_interval));
+        }
+    };
+    const auto target_scale = [&](SurfaceId id, u32 fallback) {
+        return id ? static_cast<u32>(slot_surfaces[id].res_scale) : fallback;
+    };
+
+    const u32 matched_scale = target_scale(color_id, target_scale(depth_id, 1));
+    validate_targets();
+
+    const u32 color_scale = target_scale(color_id, matched_scale);
+    const u32 depth_scale = target_scale(depth_id, matched_scale);
+    if (color_scale != matched_scale || depth_scale != matched_scale) [[unlikely]] {
+        const u32 fb_scale = std::min(color_scale, depth_scale);
+        color_params.res_scale = fb_scale;
+        depth_params.res_scale = fb_scale;
+        if (color_id) {
+            color_id = GetSurface(color_params, ScaleMatch::Exact, false);
+            fb_rect = slot_surfaces[color_id].GetScaledRect();
+        }
+        if (depth_id) {
+            depth_id = GetSurface(depth_params, ScaleMatch::Exact, false);
+            if (!color_id) {
+                fb_rect = slot_surfaces[depth_id].GetScaledRect();
+            }
+        }
+        validate_targets();
     }
 
     const FramebufferParams fb_params = {
