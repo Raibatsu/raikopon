@@ -109,6 +109,11 @@ add_executable(citra_switch
 # oaknut_horizon_jit is pulled in transitively via oaknut
 target_link_libraries(citra_switch PRIVATE citra_core citra_common inih)
 
+option(SWITCH_ENABLE_LOGGING "Write log files to the SD card" OFF)
+if (SWITCH_ENABLE_LOGGING)
+    target_compile_definitions(citra_switch PRIVATE SWITCH_ENABLE_LOGGING)
+endif()
+
 # The launcher's GPU-compositor UI (rewrite in progress) renders text via FreeType, rasterized
 # into a GPU glyph atlas rather than blended into a CPU framebuffer.
 find_path(SWITCH_FREETYPE_INCLUDE_DIR ft2build.h PATH_SUFFIXES freetype2 REQUIRED)

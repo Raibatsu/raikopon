@@ -349,7 +349,9 @@ void EmuThread(std::string path) {
             if (const auto now = std::chrono::steady_clock::now(); now >= next_telemetry) {
                 next_telemetry = now + std::chrono::seconds(5);
                 if (!s_paused.load(std::memory_order_relaxed)) {
+#ifdef SWITCH_ENABLE_LOGGING
                     LogTelemetry(system, idle_reports);
+#endif
                 }
             }
             if (s_layout_update_pending.exchange(false, std::memory_order_acq_rel)) {

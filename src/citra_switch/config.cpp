@@ -376,14 +376,20 @@ int Bootstrap() {
     s_active_user_dir = FileUtil::GetUserPath(FileUtil::UserPath::UserDir);
     s_paths.user_dir = s_active_user_dir;
 
+#ifdef SWITCH_ENABLE_LOGGING
     Common::Log::Initialize();
     Common::Log::Start();
+#else
+    Common::Log::Disable();
+#endif
 
     s_config = std::make_unique<Config>();
 
+#ifdef SWITCH_ENABLE_LOGGING
     Common::Log::Filter log_filter;
     log_filter.ParseFilterString(Settings::values.log_filter.GetValue());
     Common::Log::SetGlobalFilter(log_filter);
+#endif
 
     // Persist the bumped launch count and any defaulted settings for next time.
     s_config->Save();

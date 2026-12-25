@@ -107,6 +107,7 @@ bool HidShmemReady(const char* site) {
     static void* prev_addr = hidGetSharedmemAddr();
     void* addr = hidGetSharedmemAddr();
     if (addr != prev_addr) {
+#ifdef SWITCH_ENABLE_LOGGING
         if (FILE* f = std::fopen("sdmc:/switch/azahar/hid_shmem_debug.log", "a")) {
             const double seconds =
                 static_cast<double>(armTicksToNs(armGetSystemTick() - start_tick)) / 1'000'000'000.0;
@@ -115,6 +116,7 @@ bool HidShmemReady(const char* site) {
             std::fclose(f);
             fsdevCommitDevice("sdmc");
         }
+#endif
         prev_addr = addr;
     }
     return addr != nullptr;
@@ -1114,11 +1116,13 @@ bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& mod
     return ExitInGameToLibrary(rom, session_start_tick, model);
 }
 
-void DebugLogUpdateStaging(const std::string& line) {
+void DebugLogUpdateStaging([[maybe_unused]] const std::string& line) {
+#ifdef SWITCH_ENABLE_LOGGING
     if (FILE* f = std::fopen("sdmc:/switch/azahar/update_staging_debug.log", "a")) {
         std::fprintf(f, "%s\n", line.c_str());
         std::fclose(f);
     }
+#endif
 }
 
 } // namespace
@@ -1143,7 +1147,9 @@ int main(int argc, char* argv[]) {
     }
 
     const int launch_count = SwitchFrontend::Bootstrap();
+#ifdef SWITCH_ENABLE_LOGGING
     Common::Log::SetColorConsoleBackendEnabled(have_socket);
+#endif
     std::printf("FS & logging up (launch #%d). Logs are located at sdmc:/switch/azahar/log/\n",
                 launch_count);
     SwitchFrontend::ApplySavedStorageOverride();
