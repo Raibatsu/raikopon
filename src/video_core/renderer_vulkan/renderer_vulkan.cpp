@@ -421,7 +421,8 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
     const bool overlay_redraw = Common::IngameOverlay::ConsumeRedrawRequest();
     if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
         Core::PerfStats::game_frames_updated || overlay_redraw ||
-        Common::IngameOverlay::IsOpen() || VideoCore::IsLayoutEditorVisible()) {
+        Common::IngameOverlay::IsOpen() || VideoCore::IsLayoutEditorVisible() ||
+        loading_active) {
         Frame* frame = window.GetRenderFrame();
 
         if (layout.width != frame->width || layout.height != frame->height) {
@@ -1837,8 +1838,10 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
     // can happen mid build causing a crash.
     renderpass_cache.EndRendering();
     overlay_text.BeginFrame();
-    OverlayDraw fps_overlay = PrepareFpsOverlay(layout);
-    OverlayDraw shader_compile_overlay = PrepareShaderCompileOverlay(layout);
+    const bool loading_covers_screen = loading_active && !loading_fading_out;
+    OverlayDraw fps_overlay = loading_covers_screen ? OverlayDraw{} : PrepareFpsOverlay(layout);
+    OverlayDraw shader_compile_overlay =
+        loading_covers_screen ? OverlayDraw{} : PrepareShaderCompileOverlay(layout);
     OverlayDraw loading_overlay = PrepareLoadingOverlay(layout);
     OverlayDraw ingame_settings_overlay = PrepareIngameSettingsOverlay(layout);
     OverlayDraw hold_progress_ring = PrepareHoldProgressRing(layout);
@@ -2227,13 +2230,135 @@ RendererVulkan::OverlayDraw RendererVulkan::PrepareShaderCompileOverlay(
 }
 
 void RendererVulkan::SetLoadingProgress(VideoCore::LoadCallbackStage stage, std::size_t current,
-                                        std::size_t total) {
+                                        std::size_t total, std::string_view object) {
+    constexpr auto kPresentInterval = std::chrono::milliseconds(33);
+    const auto now = LoadingClock::now();
+    const bool stage_changed = !loading_active || loading_stage != stage;
+
+    if (!loading_active) {
+        loading_active = true;
+        loading_shown_since = now;
+        loading_progress = 0.0f;
+    }
     loading_stage = stage;
-    loading_current = current;
-    loading_total = total;
-    loading_active = stage != VideoCore::LoadCallbackStage::Complete;
-    Core::PerfStats::game_frames_updated = true;
+
+    const float fraction =
+        total > 0 ? std::min(static_cast<float>(current) / static_cast<float>(total), 1.0f) : 0.0f;
+    struct ProgressSpan {
+        std::string_view object;
+        float start;
+        float end;
+    };
+    constexpr std::array<ProgressSpan, 4> kProgressSpans{{
+        {"Vertex Shader", 0.0f, 0.25f},
+        {"Fragment Shader", 0.25f, 0.9f},
+        {"Geometry Shader", 0.9f, 0.92f},
+        {"Pipeline", 0.92f, 1.0f},
+    }};
+    float progress = stage == VideoCore::LoadCallbackStage::Complete ? 1.0f : 0.0f;
+    for (const ProgressSpan& span : kProgressSpans) {
+        if (stage == VideoCore::LoadCallbackStage::Build && object == span.object) {
+            progress = span.start + (span.end - span.start) * fraction;
+        }
+    }
+    loading_progress = std::max(loading_progress, progress);
+
+    loading_fading_out = false;
+    loading_waiting_for_game = stage == VideoCore::LoadCallbackStage::Complete;
+    if (loading_waiting_for_game) {
+        loading_wait_since = now;
+        loading_frame_pending = false;
+        loading_last_probe = now;
+        Core::PerfStats::game_frames_updated = false;
+    } else if (!stage_changed && now - loading_last_present < kPresentInterval) {
+        return;
+    }
+
+    loading_last_present = now;
     SwapBuffers();
+}
+
+bool RendererVulkan::GuestScreenHasContent(u32 screen) {
+    const auto& framebuffer = pica.regs.framebuffer_config[screen];
+    const auto& color_fill =
+        screen == 0 ? pica.regs_lcd.color_fill_top : pica.regs_lcd.color_fill_bottom;
+    if (color_fill.is_enabled) {
+        return false;
+    }
+    const PAddr address =
+        framebuffer.active_fb == 0 ? framebuffer.address_left1 : framebuffer.address_left2;
+    const u32 size = framebuffer.stride * framebuffer.height;
+    if (address == 0 || size == 0) {
+        return false;
+    }
+    const MemoryRef ref = memory.GetPhysicalRef(address);
+    if (!ref || ref.GetSize() < size) {
+        return false;
+    }
+    rasterizer.FlushRegion(address, size);
+
+    const u32 bpp = Pica::BytesPerPixel(framebuffer.color_format);
+    u32 color_mask = 0xFFFFFF;
+    switch (framebuffer.color_format) {
+    case Pica::PixelFormat::RGBA8:
+        color_mask = 0xFFFFFF00;
+        break;
+    case Pica::PixelFormat::RGB565:
+        color_mask = 0xFFFF;
+        break;
+    case Pica::PixelFormat::RGB5A1:
+        color_mask = 0xFFFE;
+        break;
+    case Pica::PixelFormat::RGBA4:
+        color_mask = 0xFFF0;
+        break;
+    default:
+        break;
+    }
+
+    constexpr u32 kSamples = 512;
+    constexpr u32 kMinLitSamples = 8;
+    const u32 pixels = size / bpp;
+    const u32 step = std::max(1u, pixels / kSamples) | 1;
+    const u8* data = ref.GetPtr();
+    u32 lit = 0;
+    for (u32 i = 0; i < pixels; i += step) {
+        u32 value = 0;
+        std::memcpy(&value, data + static_cast<std::size_t>(i) * bpp, bpp);
+        lit += (value & color_mask) != 0 ? 1 : 0;
+    }
+    return lit >= kMinLitSamples;
+}
+
+void RendererVulkan::UpdateLoadingScreen() {
+    if (!loading_active || !loading_waiting_for_game) {
+        return;
+    }
+    constexpr auto kFadeOutTime = std::chrono::milliseconds(350);
+    constexpr auto kMaxWait = std::chrono::seconds(30);
+    constexpr auto kProbeInterval = std::chrono::milliseconds(100);
+
+    const auto now = LoadingClock::now();
+    if (loading_fading_out) {
+        if (now - loading_fade_since >= kFadeOutTime) {
+            loading_active = false;
+            loading_waiting_for_game = false;
+            loading_fading_out = false;
+        }
+        return;
+    }
+
+    loading_frame_pending |= Core::PerfStats::game_frames_updated;
+    bool game_visible = false;
+    if (loading_frame_pending && now - loading_last_probe >= kProbeInterval) {
+        loading_frame_pending = false;
+        loading_last_probe = now;
+        game_visible = GuestScreenHasContent(0) || GuestScreenHasContent(1);
+    }
+    if (game_visible || now - loading_wait_since >= kMaxWait) {
+        loading_fading_out = true;
+        loading_fade_since = now;
+    }
 }
 
 RendererVulkan::OverlayDraw RendererVulkan::PrepareLoadingOverlay(
@@ -2248,139 +2373,84 @@ RendererVulkan::OverlayDraw RendererVulkan::PrepareLoadingOverlay(
         return {};
     }
 
-    const char* title;
-    switch (loading_stage) {
-    case VideoCore::LoadCallbackStage::Prepare:
-        title = "Preparing...";
-        break;
-    case VideoCore::LoadCallbackStage::Preload:
-        title = "Loading shader cache...";
-        break;
-    case VideoCore::LoadCallbackStage::Decompile:
-        title = "Compiling shaders...";
-        break;
-    case VideoCore::LoadCallbackStage::Build:
-        title = "Building pipelines...";
-        break;
-    default:
-        title = "Loading...";
-        break;
-    }
+    const char* const title = loading_stage == VideoCore::LoadCallbackStage::Complete
+                                  ? "Starting game..."
+                                  : "Loading shaders...";
 
-    char count_text[32] = "";
-    if (loading_total > 0) {
-        std::snprintf(count_text, sizeof(count_text), "%zu / %zu", loading_current,
-                     loading_total);
-    }
-    const bool has_count = count_text[0] != '\0';
+    constexpr float kFadeInSeconds = 0.25f;
+    constexpr float kFadeOutSeconds = 0.35f;
+    const auto now = LoadingClock::now();
+    const auto seconds_since = [now](LoadingClock::time_point since) {
+        return std::chrono::duration<float>(now - since).count();
+    };
+    const float cover_alpha =
+        loading_fading_out
+            ? std::clamp(1.0f - seconds_since(loading_fade_since) / kFadeOutSeconds, 0.0f, 1.0f)
+            : 1.0f;
+    const float content_alpha =
+        cover_alpha * std::clamp(seconds_since(loading_shown_since) / kFadeInSeconds, 0.0f, 1.0f);
 
-    // Larger than the corner HUD overlays since this is a full blocking screen, not a
-    // passive indicator alongside gameplay.
-    const float title_em = std::max(20.0f, std::round(h / 22.0f));
-    const float count_em = std::max(16.0f, std::round(h / 30.0f));
+    const float title_em = std::max(18.0f, std::round(h / 32.0f));
     const float title_scale = title_em / OverlayFont::kBakePixelHeight;
-    const float count_scale = count_em / OverlayFont::kBakePixelHeight;
     const float title_line_h = OverlayFont::kLineHeight * title_scale;
-    const float gap = std::round(title_em * 0.5f);
-    const float pad = std::round(title_em * 1.2f);
-
     const float title_w = overlay_text.Measure(title, title_scale);
-    const float count_w = has_count ? overlay_text.Measure(count_text, count_scale) : 0.0f;
-    const float inner_w = std::max(title_w, count_w);
-    const float panel_w = inner_w + 2.0f * pad;
-    const float panel_h = pad + title_line_h + (has_count ? gap + count_em : 0.0f) + pad;
-    const float panel_x0 = std::round((w - panel_w) / 2.0f);
-    const float panel_y0 = std::round((h - panel_h) / 2.0f);
+
+    const float icon_size = loading_icon_available ? std::round(h * 0.2f) : 0.0f;
+    const float bar_w = std::round(w * 0.26f);
+    const float bar_h = std::max(4.0f, std::round(h / 144.0f));
+    const float gap = std::round(h * 0.035f);
+    const float content_h = (icon_size > 0.0f ? icon_size + gap : 0.0f) + bar_h + gap * 0.5f +
+                            title_line_h;
+    const float center_x = std::round(w * 0.5f);
+    float y = std::round((h - content_h) * 0.5f);
 
     std::vector<float> verts;
     verts.reserve(512);
     OverlayBuilder builder{verts, overlay_text, w, h};
-
-    // Dulled well below full brightness, then dimmed again on top - between the two the icon
-    // stays recognizable as a backdrop without ever competing with the panel's text. When there's
-    // no icon (title never scanned by the frontend, e.g. booted straight from a CLI path), skip
-    // straight to the old flat-dim look at its original, stronger opacity.
-    constexpr std::array<float, 4> c_icon_tint = {0.55f, 0.55f, 0.55f, 1.0f};
-    const std::array<float, 4> c_dim = loading_icon_available
-                                           ? std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.35f}
-                                           : std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.75f};
-    constexpr std::array<float, 4> c_outline = {0.0f, 0.0f, 0.0f, 1.0f};
-    const std::array<float, 4>& c_accent = UiColor::kAccent;
-    const std::array<float, 4>& c_panel = UiColor::kSurface;
-    const std::array<float, 4>& c_title = UiColor::kText;
-    const std::array<float, 4>& c_count = UiColor::kTextDim;
-    constexpr float kAccentHeight = 3.0f;
-    constexpr float kOutlineWidth = 2.0f;
-
     std::vector<OverlayDraw::Batch> batches;
-    const auto emit = [&](const std::array<float, 4>& color, u32 start) {
+    const auto emit = [&](std::array<float, 4> color, float alpha, u32 start) {
+        color[3] *= alpha;
         const u32 count = builder.VertexCount() - start;
         if (count > 0) {
             batches.push_back({color, start, count});
         }
     };
 
-    // Full-screen background - the launched title's icon (see CreateLoadingIcon), "cover"-cropped
-    // to the screen's aspect ratio rather than stretched out of proportion, since the icon itself
-    // is always square. Real artwork (gametdb, once permitted) will replace this eventually.
-    if (loading_icon_available) {
-        const u32 s = builder.VertexCount();
-        float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
-        if (w > h) {
-            const float crop = h / w;
-            v0 = (1.0f - crop) * 0.5f;
-            v1 = 1.0f - v0;
-        } else if (h > w) {
-            const float crop = w / h;
-            u0 = (1.0f - crop) * 0.5f;
-            u1 = 1.0f - u0;
-        }
-        builder.AddTexturedRect(0.0f, 0.0f, w, h, u0, v0, u1, v1);
-        const u32 count = builder.VertexCount() - s;
-        if (count > 0) {
-            batches.push_back({c_icon_tint, s, count, loading_icon_descriptor_set, 1});
-        }
-    }
-
-    // Dim on top of the icon (or, with no icon, the only thing behind the panel at all).
     {
         const u32 s = builder.VertexCount();
         builder.AddRect(0.0f, 0.0f, w, h);
-        emit(c_dim, s);
+        emit({0.0f, 0.0f, 0.0f, 1.0f}, cover_alpha, s);
     }
 
-    // 2px outline, then panel background, then a thin accent strip along its top edge.
-    {
+    if (icon_size > 0.0f) {
         const u32 s = builder.VertexCount();
-        builder.AddRect(panel_x0 - kOutlineWidth, panel_y0 - kOutlineWidth,
-                        panel_x0 + panel_w + kOutlineWidth, panel_y0 + panel_h + kOutlineWidth);
-        emit(c_outline, s);
-    }
-    {
-        const u32 s = builder.VertexCount();
-        builder.AddRect(panel_x0, panel_y0, panel_x0 + panel_w, panel_y0 + panel_h);
-        emit(c_panel, s);
-    }
-    {
-        const u32 s = builder.VertexCount();
-        builder.AddRect(panel_x0, panel_y0, panel_x0 + panel_w, panel_y0 + kAccentHeight);
-        emit(c_accent, s);
+        const float x = std::round(center_x - icon_size * 0.5f);
+        builder.AddTexturedRect(x, y, x + icon_size, y + icon_size, 0.0f, 0.0f, 1.0f, 1.0f);
+        batches.push_back({{1.0f, 1.0f, 1.0f, content_alpha},
+                           s,
+                           builder.VertexCount() - s,
+                           loading_icon_descriptor_set,
+                           1});
+        y += icon_size + gap;
     }
 
-    // Title, centered.
+    const float bar_x = std::round(center_x - bar_w * 0.5f);
     {
         const u32 s = builder.VertexCount();
-        builder.AddText(panel_x0 + (panel_w - title_w) / 2.0f, panel_y0 + pad, title,
-                        title_scale);
-        emit(c_title, s);
+        builder.AddRect(bar_x, y, bar_x + bar_w, y + bar_h);
+        emit(UiColor::kSurfaceWarm, content_alpha, s);
     }
-
-    // Progress count, centered below the title.
-    if (has_count) {
+    if (loading_progress > 0.0f) {
         const u32 s = builder.VertexCount();
-        builder.AddText(panel_x0 + (panel_w - count_w) / 2.0f, panel_y0 + pad + title_line_h + gap,
-                        count_text, count_scale);
-        emit(c_count, s);
+        builder.AddRect(bar_x, y, bar_x + bar_w * loading_progress, y + bar_h);
+        emit(UiColor::kAccent, content_alpha, s);
+    }
+    y += bar_h + std::round(gap * 0.5f);
+
+    {
+        const u32 s = builder.VertexCount();
+        builder.AddText(std::round(center_x - title_w * 0.5f), y, title, title_scale);
+        emit(UiColor::kTextDim, content_alpha, s);
     }
 
     const u64 size = verts.size() * sizeof(float);
@@ -2965,6 +3035,7 @@ void RendererVulkan::SwapBuffers() {
     }
     system.perf_stats->StartSwap();
     screenRendered = false;
+    UpdateLoadingScreen();
 #ifndef ANDROID
     if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
         ASSERT(secondary_window);

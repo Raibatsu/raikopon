@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <string_view>
 #include <array>
 #include <chrono>
 #include <vector>
@@ -108,9 +109,11 @@ public:
     void TryPresent(int timeout_ms, bool is_secondary) override {}
 
     void SetLoadingProgress(VideoCore::LoadCallbackStage stage, std::size_t current,
-                            std::size_t total);
+                            std::size_t total, std::string_view object);
 
 private:
+    void UpdateLoadingScreen();
+    [[nodiscard]] bool GuestScreenHasContent(u32 screen);
     void ReloadPipeline(Settings::StereoRenderOption render_3d);
     void CompileShaders();
     void CreateOverlayFont();
@@ -265,13 +268,18 @@ private:
     float overlay_game_fps = 0.0f;
     std::chrono::steady_clock::time_point overlay_last_update{};
 
-    // Set by SetLoadingProgress while LoadDefaultDiskResources is blocking the emulation
-    // thread; read by PrepareLoadingOverlay. loading_active goes back to false once that call
-    // reports LoadCallbackStage::Complete.
+    using LoadingClock = std::chrono::steady_clock;
     bool loading_active = false;
+    bool loading_waiting_for_game = false;
+    bool loading_fading_out = false;
+    bool loading_frame_pending = false;
+    LoadingClock::time_point loading_last_probe{};
+    float loading_progress = 0.0f;
+    LoadingClock::time_point loading_shown_since{};
+    LoadingClock::time_point loading_wait_since{};
+    LoadingClock::time_point loading_fade_since{};
+    LoadingClock::time_point loading_last_present{};
     VideoCore::LoadCallbackStage loading_stage{};
-    std::size_t loading_current = 0;
-    std::size_t loading_total = 0;
 
     bool isSecondaryWindow;
     bool secondaryWindowEnabled;

@@ -186,7 +186,7 @@ void RasterizerVulkan::LoadDefaultDiskResources(
             if (callback) {
                 callback(stage, value, total, object);
             }
-            renderer_vk.SetLoadingProgress(stage, value, total);
+            renderer_vk.SetLoadingProgress(stage, value, total, object);
         };
 
     wrapped_callback(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");
