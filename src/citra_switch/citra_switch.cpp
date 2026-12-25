@@ -337,6 +337,7 @@ std::string RunLauncher(PadState& pad, SwitchFrontend::UiModel& model) {
     float touch_last_x = 0.0f;
     float touch_last_y = 0.0f;
     float touch_prev_frame_y = 0.0f;
+    float boot_fade = 0.0f;
 
     while (appletMainLoop()) {
         SwitchFrontend::PumpKeyboard();
@@ -424,7 +425,8 @@ std::string RunLauncher(PadState& pad, SwitchFrontend::UiModel& model) {
             return mask != 0 && (held & mask) == mask && (held_before_this_frame & mask) != mask;
         };
 
-        const SwitchFrontend::MenuInput input{
+        const bool booting = model.app_state == SwitchFrontend::AppState::Booting;
+        const SwitchFrontend::MenuInput live_input{
             .up = StepRepeat(repeat_up, (held & up_mask) != 0, (pressed & up_mask) != 0, dt),
             .down = StepRepeat(repeat_down, (held & down_mask) != 0, (pressed & down_mask) != 0, dt),
             .left = StepRepeat(repeat_left, (held & left_mask) != 0, (pressed & left_mask) != 0, dt),
@@ -451,6 +453,13 @@ std::string RunLauncher(PadState& pad, SwitchFrontend::UiModel& model) {
             .raw_pressed = pressed,
             .raw_pressed_button = raw_pressed_button,
         };
+        const SwitchFrontend::MenuInput input =
+            booting ? SwitchFrontend::MenuInput{} : live_input;
+        if (booting) {
+            constexpr float kBootFadeSeconds = 0.25f;
+            constexpr float kMaxFadeStep = 1.0f / 30.0f;
+            boot_fade = std::min(boot_fade + std::min(dt, kMaxFadeStep) / kBootFadeSeconds, 1.0f);
+        }
 
         SwitchFrontend::UpdateCheckOutcome update_outcome{};
         if (SwitchFrontend::ConsumeFreshUpdateCheckResult(update_outcome) &&
@@ -552,6 +561,11 @@ std::string RunLauncher(PadState& pad, SwitchFrontend::UiModel& model) {
             }
             SwitchFrontend::DrawHintBar(canvas, atlas, model.hint_chips.data(),
                                        model.hint_chip_count);
+            if (boot_fade > 0.0f) {
+                canvas.DrawQuad(0.0f, 0.0f, static_cast<float>(canvas.Width()),
+                                static_cast<float>(canvas.Height()),
+                                SwitchFrontend::CanvasColor{0.0f, 0.0f, 0.0f, boot_fade});
+            }
             canvas.EndFrame();
         }
 
@@ -587,7 +601,7 @@ std::string RunLauncher(PadState& pad, SwitchFrontend::UiModel& model) {
             }
         }
 
-        if (model.app_state == SwitchFrontend::AppState::Booting || model.exit_requested) {
+        if ((booting && boot_fade >= 1.0f) || model.exit_requested) {
             break;
         }
         svcSleepThread(4'000'000);
