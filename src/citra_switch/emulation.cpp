@@ -244,6 +244,13 @@ void SyncLayoutIndex() {
             return;
         }
     }
+    const auto same_layout =
+        std::find_if(s_layout_presets.begin(), s_layout_presets.end(), [&](const auto& preset) {
+            return preset.layout == v.layout_option.GetValue();
+        });
+    if (same_layout != s_layout_presets.end()) {
+        s_layout_index = static_cast<std::size_t>(same_layout - s_layout_presets.begin());
+    }
 }
 
 /// Returns true if `path` is a 3DS title.
@@ -572,6 +579,7 @@ void StepScreenLayout(int delta) {
     s_layout_index = static_cast<std::size_t>(((static_cast<int>(s_layout_index) + delta) % count +
                                                count) %
                                               count);
+    BeginFieldOverride(OverrideField::ScreenLayout);
     ApplyCurrentLayout();
 }
 
@@ -587,6 +595,7 @@ void CycleScreenLayout() {
     for (int step = 1; step <= count; ++step) {
         const int idx = (static_cast<int>(s_layout_index) + step) % count;
         if ((mask & (1u << idx)) != 0) {
+            BeginFieldOverride(OverrideField::ScreenLayout);
             s_layout_index = static_cast<std::size_t>(idx);
             ApplyCurrentLayout();
             return;
@@ -600,6 +609,7 @@ void MirrorScreenSides() {
         return;
     }
 
+    BeginFieldOverride(OverrideField::ScreenLayout);
     using Settings::SmallScreenPosition;
     const auto layout = Settings::values.layout_option.GetValue();
     const bool uses_small_screen_position = layout == Settings::LayoutOption::LargeScreen ||

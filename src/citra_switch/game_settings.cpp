@@ -37,6 +37,7 @@ std::string GameSettingsFile(std::uint64_t program_id) {
 std::uint64_t s_program_id = 0;
 GameOverrides s_active{};
 bool s_dirty = false;
+bool s_session_open = false;
 
 // What the frontend-only fields (not real Settings::SwitchableSetting) held before
 // BeginGameOverrides applied any override to them, so EndGameOverrides can put them back
@@ -331,9 +332,7 @@ void BeginGameOverrides(std::uint64_t program_id) {
     s_program_id = program_id;
     s_active = {};
     s_dirty = false;
-    if (program_id == 0) {
-        return;
-    }
+    s_session_open = true;
 
     // Snapshot the frontend-only fields' global values before anything below can overwrite them.
     s_pre_gyro_x = GetGyroSensitivityX();
@@ -341,6 +340,11 @@ void BeginGameOverrides(std::uint64_t program_id) {
     s_pre_pointer_source = static_cast<int>(GetPointerSource());
     s_pre_movie_throttle = GetMovieThrottleClockPercentage();
     s_pre_movie_throttle_enabled = GetMovieThrottleEnabled();
+    s_pre_custom_rect = CurrentCustomRect();
+    SyncScreenLayoutIndex();
+    if (program_id == 0) {
+        return;
+    }
 
     s_active = ReadOverridesFile(program_id);
 
@@ -388,7 +392,6 @@ void BeginGameOverrides(std::uint64_t program_id) {
     }
     // The custom rects are plain Settings, not SwitchableSetting, so there's no global/custom split
     // to switch — BeginGameOverrides snapshots them the same way it does the frontend-only fields.
-    s_pre_custom_rect = CurrentCustomRect();
     const auto apply_rect = [](const std::optional<int>& field, Settings::Setting<u16>& setting) {
         if (field) {
             setting = static_cast<u16>(std::clamp(*field, 0, 0xFFFF));
@@ -496,15 +499,8 @@ void BeginGameOverrides(std::uint64_t program_id) {
             static_cast<u16>(std::clamp(*s_active.bottom_screen_opacity, 0, 100));
     }
 
-    if (s_active.layout_option || s_active.custom_top_x || s_active.custom_top_y ||
-        s_active.custom_top_width || s_active.custom_top_height || s_active.custom_bottom_x ||
-        s_active.custom_bottom_y || s_active.custom_bottom_width ||
-        s_active.custom_bottom_height || s_active.custom_top_rotation ||
-        s_active.custom_bottom_rotation) {
-        LOG_INFO(Config, "BeginGameOverrides: title {:016X} has a saved layout, requesting relayout",
-                 program_id);
-        RequestFramebufferRelayout();
-    }
+    SyncScreenLayoutIndex();
+    RequestFramebufferRelayout();
 }
 
 // Takes one setting off global, carrying its current effective value into the custom slot.
@@ -522,7 +518,7 @@ void TakeCustom(SettingT& setting) {
 }
 
 void BeginFieldOverride(OverrideField field) {
-    if (s_program_id == 0) {
+    if (!s_session_open) {
         return;
     }
     auto& v = Settings::values;
@@ -859,6 +855,7 @@ void ResetGameOverridesToLibrary() {
     SetMovieThrottleClockPercentage(s_pre_movie_throttle);
     SetMovieThrottleEnabled(s_pre_movie_throttle_enabled);
     ApplyCustomRect(s_pre_custom_rect);
+    SyncScreenLayoutIndex();
 
     s_active = {};
     s_dirty = true;
@@ -867,7 +864,7 @@ void ResetGameOverridesToLibrary() {
 
 void EndGameOverrides() {
     FlushGameOverrides();
-    if (s_program_id == 0) {
+    if (!s_session_open) {
         return;
     }
 
@@ -882,7 +879,9 @@ void EndGameOverrides() {
     SetMovieThrottleClockPercentage(s_pre_movie_throttle);
     SetMovieThrottleEnabled(s_pre_movie_throttle_enabled);
     ApplyCustomRect(s_pre_custom_rect);
+    SyncScreenLayoutIndex();
 
+    s_session_open = false;
     s_program_id = 0;
     s_active = {};
 }
