@@ -16,6 +16,8 @@ add_executable(citra_switch
     emu_window.cpp
     emu_window.h
     emulation.cpp
+    font_faces.cpp
+    font_faces.h
     game_settings.cpp
     game_settings.h
     gametdb.cpp

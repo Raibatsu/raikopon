@@ -68,6 +68,8 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
     microprofile.h
     microprofileui.h
     optional_helper.h
+    overlay_glyphs.cpp
+    overlay_glyphs.h
     param_package.cpp
     param_package.h
     play_time_manager.cpp
