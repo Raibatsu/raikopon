@@ -170,7 +170,7 @@ if (ENABLE_VULKAN)
 endif()
 
 set(RAIKOPON_NRO_NAME "RaikaAzahar")
-set(RAIKOPON_VERSION "2.8.12")
+set(RAIKOPON_VERSION "2.6.0")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/raikopon_version.h.in"
