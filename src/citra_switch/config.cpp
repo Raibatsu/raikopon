@@ -192,6 +192,21 @@ private:
         ReadSetting("Renderer", Settings::values.top_screen_opacity);
         ReadSetting("Renderer", Settings::values.bottom_screen_opacity);
 
+        ReadSetting("Layout", Settings::values.layout_option);
+        ReadSetting("Layout", Settings::values.swap_screen);
+        ReadSetting("Layout", Settings::values.upright_screen);
+        ReadSetting("Layout", Settings::values.upright_screen_flipped);
+        ReadSetting("Layout", Settings::values.small_screen_position);
+        Settings::values.custom_top_x = 340;
+        Settings::values.custom_top_y = 0;
+        Settings::values.custom_top_width = 600;
+        Settings::values.custom_top_height = 360;
+        Settings::values.custom_bottom_x = 400;
+        Settings::values.custom_bottom_y = 360;
+        Settings::values.custom_bottom_width = 480;
+        Settings::values.custom_bottom_height = 360;
+        SwitchFrontend::SyncScreenLayoutIndex();
+
         // Utility
         ReadSetting("Utility", Settings::values.custom_textures);
         ReadSetting("Utility", Settings::values.preload_textures);
@@ -319,6 +334,18 @@ private:
            << (v.disable_right_eye_render.GetValue(true) ? "true" : "false") << '\n';
         ss << "top_screen_opacity = " << v.top_screen_opacity.GetValue(true) << '\n';
         ss << "bottom_screen_opacity = " << v.bottom_screen_opacity.GetValue(true) << "\n\n";
+
+        ss << "[Layout]\n";
+        ss << v.layout_option.GetLabel() << " = "
+           << static_cast<int>(v.layout_option.GetValue(true)) << '\n';
+        ss << v.swap_screen.GetLabel() << " = "
+           << (v.swap_screen.GetValue(true) ? "true" : "false") << '\n';
+        ss << v.upright_screen.GetLabel() << " = "
+           << (v.upright_screen.GetValue(true) ? "true" : "false") << '\n';
+        ss << v.upright_screen_flipped.GetLabel() << " = "
+           << (v.upright_screen_flipped.GetValue(true) ? "true" : "false") << '\n';
+        ss << v.small_screen_position.GetLabel() << " = "
+           << static_cast<int>(v.small_screen_position.GetValue(true)) << "\n\n";
 
         ss << "[Utility]\n";
         ss << "custom_textures = " << (v.custom_textures.GetValue(true) ? "true" : "false") << '\n';
