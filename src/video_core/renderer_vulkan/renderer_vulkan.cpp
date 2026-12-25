@@ -1857,9 +1857,6 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
 
     draw_info.layer = 0;
 
-    // Apply the initial default opacity value; Needed to avoid flickering
-    ApplySecondLayerOpacity(1.0f);
-
     // For CustomLayout the two rects can actually overlap, so which one is drawn last (and
     // therefore visible on top) is its own setting rather than swap_screen, which just controls
     // draw order for layouts where the screens never overlap in the first place.
@@ -1869,18 +1866,16 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
             : Settings::values.swap_screen.GetValue();
 
     if (!top_drawn_last) {
+        ApplySecondLayerOpacity(layout.top_opacity);
         DrawTopScreen(layout, top_screen);
         draw_info.layer = 0;
-        if (layout.bottom_opacity < 1) {
-            ApplySecondLayerOpacity(layout.bottom_opacity);
-        }
+        ApplySecondLayerOpacity(layout.bottom_opacity);
         DrawBottomScreen(layout, bottom_screen);
     } else {
+        ApplySecondLayerOpacity(layout.bottom_opacity);
         DrawBottomScreen(layout, bottom_screen);
         draw_info.layer = 0;
-        if (layout.top_opacity < 1) {
-            ApplySecondLayerOpacity(layout.top_opacity);
-        }
+        ApplySecondLayerOpacity(layout.top_opacity);
         DrawTopScreen(layout, top_screen);
     }
 
