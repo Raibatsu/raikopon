@@ -166,6 +166,8 @@ if (ENABLE_VULKAN)
         renderer_vulkan/pica_to_vk.h
         renderer_vulkan/overlay_font.cpp
         renderer_vulkan/overlay_font.h
+        renderer_vulkan/overlay_text.cpp
+        renderer_vulkan/overlay_text.h
         renderer_vulkan/renderer_vulkan.cpp
         renderer_vulkan/renderer_vulkan.h
         renderer_vulkan/vk_blit_helper.cpp

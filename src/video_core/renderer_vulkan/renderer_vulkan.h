@@ -14,6 +14,7 @@
 #ifdef HAVE_LIBRETRO
 #include "citra_libretro/libretro_vk.h"
 #else
+#include "video_core/renderer_vulkan/overlay_text.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_present_window.h"
 #endif
@@ -113,6 +114,7 @@ private:
     void ReloadPipeline(Settings::StereoRenderOption render_3d);
     void CompileShaders();
     void CreateOverlayFont();
+    void UploadOverlayGlyphs();
     // Uploads Common::LoadingIcon::Get() (set by the frontend just before booting) into its own
     // texture/descriptor set, reusing overlay_descriptor_layout/overlay_pipeline - see the .cpp.
     // A no-op leaving loading_icon_available false if nothing was set (e.g. booted a title the
@@ -203,6 +205,7 @@ private:
     // multiple hours of debugging to figure out the menu was eating itself.
     // See the note in renderer_vulkan.cpp regarding why.
     StreamBuffer overlay_vertex_buffer;
+    StreamBuffer overlay_glyph_buffer;
     // Tracks how long the in-game quick settings overlay has been continuously open, purely for
     // PrepareIngameSettingsOverlay's own open-animation - render-thread-local, never touched
     // cross-thread (Common::IngameOverlay::State has no animation fields of its own).
@@ -234,7 +237,7 @@ private:
     vk::Pipeline cursor_pipeline{};
     vk::UniquePipelineLayout cursor_pipeline_layout{};
 
-    // Text is drawn with a pre-baked font that lies in overlay_font.h/cpp
+    OverlayText overlay_text;
     vk::ShaderModule overlay_vertex_shader{};
     vk::ShaderModule overlay_fragment_shader{};
     vk::Pipeline overlay_pipeline{};
