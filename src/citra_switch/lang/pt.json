@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Mapeia a RAM emulada para que o JIT do CPU salte a pesquisa nas tabelas de páginas. Desative se houver instabilidade.",
   "settings.row.gametdb_enabled": "Mostrar capas",
-  "settings.row.gametdb_enabled.desc": "Mostra a capa GameTDB descarregada no ecrã de detalhes do jogo, quando disponível. Use \"Transferir todas as capas\" abaixo para a obter - isto controla apenas a exibição.",
+  "settings.row.gametdb_enabled.desc": "Mostra a capa GameTDB no ecrã de detalhes do jogo. Uma capa em falta é transferida ao abrir a página do jogo.",
   "settings.row.gpu_frame_log": "Ativar registo de fotogramas da GPU",
   "settings.row.gpu_frame_log.desc": "Grava gpu_frame_log.log e dynarmic_jit.log no cartão SD para investigação de desempenho. Deixe desativado a menos que lhe peçam para captar registos.",
   "settings.row.gyro_sensitivity": "Sensibilidade do giroscópio",

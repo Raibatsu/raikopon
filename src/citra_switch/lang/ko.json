@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "게스트 RAM을 직접 매핑하여 CPU JIT가 페이지 테이블 탐색을 건너뛰게 합니다. 불안정하면 끄세요.",
   "settings.row.gametdb_enabled": "커버 아트 표시",
-  "settings.row.gametdb_enabled.desc": "다운로드된 GameTDB 커버 아트가 있으면 게임 세부 정보 화면에 표시합니다. 실제로 받으려면 아래의 \"모든 커버 다운로드\"를 사용하세요 - 이 항목은 표시 여부만 제어합니다.",
+  "settings.row.gametdb_enabled.desc": "게임 세부 정보 화면에 GameTDB 커버 아트를 표시합니다. 커버가 없으면 게임 페이지를 열 때 다운로드합니다.",
   "settings.row.gpu_frame_log": "GPU 프레임 로그 사용",
   "settings.row.gpu_frame_log.desc": "성능 조사를 위해 gpu_frame_log.log와 dynarmic_jit.log를 SD 카드에 기록합니다. 로그 제출을 요청받은 경우가 아니면 꺼두세요.",
   "settings.row.gyro_sensitivity": "자이로 감도",

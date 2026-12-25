@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "ゲストRAMをエイリアスし、CPU JITがページテーブル探索を省略できるようにします。不安定な場合は無効にしてください。",
   "settings.row.gametdb_enabled": "カバーアートを表示",
-  "settings.row.gametdb_enabled.desc": "ダウンロード済みのGameTDBカバーアートが利用可能な場合、ゲーム詳細画面に表示します。実際に取得するには下の「すべてのカバーをダウンロード」を使用してください。これは表示のみを制御します。",
+  "settings.row.gametdb_enabled.desc": "ゲーム詳細画面にGameTDBのカバーアートを表示します。カバーがない場合は、ゲームのページを開いたときにダウンロードします。",
   "settings.row.gpu_frame_log": "GPUフレームログを有効化",
   "settings.row.gpu_frame_log.desc": "パフォーマンス調査のためにgpu_frame_log.logとdynarmic_jit.logをSDカードに書き込みます。ログの取得を求められた場合以外はオフのままにしてください。",
   "settings.row.gyro_sensitivity": "ジャイロ感度",

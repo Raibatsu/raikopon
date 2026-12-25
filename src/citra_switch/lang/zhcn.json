@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "直接映射客户机内存，使 CPU JIT 跳过页表查找。若出现不稳定，请停用此选项。",
   "settings.row.gametdb_enabled": "显示封面",
-  "settings.row.gametdb_enabled.desc": "在游戏详情页面显示已下载的 GameTDB 封面（如有）。请使用下方的“下载所有封面”来实际获取——此选项仅控制显示。",
+  "settings.row.gametdb_enabled.desc": "在游戏详情页面显示 GameTDB 封面。缺少封面时，会在打开游戏页面时下载。",
   "settings.row.gpu_frame_log": "启用 GPU 帧记录",
   "settings.row.gpu_frame_log.desc": "将 gpu_frame_log.log 和 dynarmic_jit.log 写入 SD 卡以供性能分析。除非被要求提供日志，否则请保持关闭。",
   "settings.row.gyro_sensitivity": "陀螺仪灵敏度",

@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Mappe la RAM émulée pour que le JIT évite les recherches de table de pages. Désactivez en cas d'instabilité.",
   "settings.row.gametdb_enabled": "Afficher les jaquettes",
-  "settings.row.gametdb_enabled.desc": "Affiche la jaquette GameTDB téléchargée sur l'écran des détails du jeu si disponible. Utilisez « Télécharger toutes les jaquettes » ci-dessous pour la récupérer - ceci ne contrôle que l'affichage.",
+  "settings.row.gametdb_enabled.desc": "Affiche la jaquette GameTDB sur l'écran des détails du jeu. Une jaquette manquante est téléchargée à l'ouverture de la page du jeu.",
   "settings.row.gpu_frame_log": "Activer le journal des images GPU",
   "settings.row.gpu_frame_log.desc": "Écrit gpu_frame_log.log et dynarmic_jit.log sur la carte SD pour analyser les performances. Laissez désactivé sauf si on vous demande de fournir des journaux.",
   "settings.row.gyro_sensitivity": "Sensibilité du gyroscope",

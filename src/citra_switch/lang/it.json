@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Mappa la RAM emulata così il JIT della CPU salta la ricerca nelle tabelle delle pagine. Disattiva in caso di instabilità.",
   "settings.row.gametdb_enabled": "Mostra copertine",
-  "settings.row.gametdb_enabled.desc": "Mostra la copertina GameTDB scaricata nella schermata dei dettagli del gioco, se disponibile. Usa \"Scarica tutte le copertine\" qui sotto per scaricarla - questo controlla solo la visualizzazione.",
+  "settings.row.gametdb_enabled.desc": "Mostra la copertina GameTDB nella schermata dei dettagli del gioco. Una copertina mancante viene scaricata all'apertura della pagina del gioco.",
   "settings.row.gpu_frame_log": "Attiva registro fotogrammi GPU",
   "settings.row.gpu_frame_log.desc": "Scrive gpu_frame_log.log e dynarmic_jit.log sulla scheda SD per analisi delle prestazioni. Lascia disattivato a meno che non ti venga chiesto di fornire i log.",
   "settings.row.gyro_sensitivity": "Sensibilità giroscopio",

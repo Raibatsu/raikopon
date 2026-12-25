@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Mapea la RAM emulada para que el JIT de CPU se salte las búsquedas en la tabla de páginas. Desactívalo si hay inestabilidad.",
   "settings.row.gametdb_enabled": "Mostrar carátulas",
-  "settings.row.gametdb_enabled.desc": "Muestra la carátula de GameTDB descargada en la pantalla de detalles del juego cuando esté disponible. Usa «Descargar todas las carátulas» abajo para obtenerla - esto solo controla la visualización.",
+  "settings.row.gametdb_enabled.desc": "Muestra la carátula de GameTDB en la pantalla de detalles del juego. Si falta, se descarga al abrir la página del juego.",
   "settings.row.gpu_frame_log": "Activar registro de fotogramas de GPU",
   "settings.row.gpu_frame_log.desc": "Escribe gpu_frame_log.log y dynarmic_jit.log en la tarjeta SD para investigar el rendimiento. Déjalo desactivado salvo que te pidan los registros.",
   "settings.row.gyro_sensitivity": "Sensibilidad del giroscopio",

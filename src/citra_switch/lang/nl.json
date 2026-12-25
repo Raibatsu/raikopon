@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Koppelt het geëmuleerde RAM direct, zodat de CPU-JIT paginatabel-opzoekingen overslaat. Uitschakelen bij instabiliteit.",
   "settings.row.gametdb_enabled": "Cover tonen",
-  "settings.row.gametdb_enabled.desc": "Toont de gedownloade GameTDB-cover op het speldetailscherm, indien beschikbaar. Gebruik hieronder 'Alle covers downloaden' om ze op te halen - dit bepaalt alleen de weergave.",
+  "settings.row.gametdb_enabled.desc": "Toont de GameTDB-cover op het speldetailscherm. Een ontbrekende cover wordt gedownload zodra je de spelpagina opent.",
   "settings.row.gpu_frame_log": "GPU-framelog inschakelen",
   "settings.row.gpu_frame_log.desc": "Schrijft gpu_frame_log.log en dynarmic_jit.log naar de SD-kaart voor prestatieonderzoek. Laat uit tenzij om logs wordt gevraagd.",
   "settings.row.gyro_sensitivity": "Gyrogevoeligheid",

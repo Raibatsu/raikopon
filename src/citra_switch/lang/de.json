@@ -190,7 +190,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Bildet den emulierten RAM direkt ab, damit der CPU-JIT Seitentabellen-Lookups überspringt. Bei Instabilität deaktivieren.",
   "settings.row.gametdb_enabled": "Cover anzeigen",
-  "settings.row.gametdb_enabled.desc": "Zeigt heruntergeladene GameTDB-Cover auf dem Spieledetails-Bildschirm, sofern vorhanden. Zum Herunterladen „Alle Cover herunterladen“ weiter unten verwenden - dies steuert nur die Anzeige.",
+  "settings.row.gametdb_enabled.desc": "Zeigt GameTDB-Cover auf dem Spieledetails-Bildschirm. Ein fehlendes Cover wird beim Öffnen der Spielseite heruntergeladen.",
   "settings.row.gpu_frame_log": "GPU-Frame-Protokoll aktivieren",
   "settings.row.gpu_frame_log.desc": "Schreibt gpu_frame_log.log und dynarmic_jit.log zur Leistungsanalyse auf die SD-Karte. Nur aktivieren, wenn Protokolle angefordert werden.",
   "settings.row.gyro_sensitivity": "Gyro-Empfindlichkeit",

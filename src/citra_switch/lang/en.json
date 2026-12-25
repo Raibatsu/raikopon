@@ -202,7 +202,7 @@
   "settings.row.fastmem": "Fastmem",
   "settings.row.fastmem.desc": "Aliases guest RAM so the CPU JIT skips page-table walks. Disable if unstable.",
   "settings.row.gametdb_enabled": "Show Cover Art",
-  "settings.row.gametdb_enabled.desc": "Show downloaded GameTDB cover art on the Game Details screen when available. Use Download All Covers below to actually fetch it - this only controls display.",
+  "settings.row.gametdb_enabled.desc": "Show GameTDB cover art on the Game Details screen. A missing cover is downloaded when you open a game's page.",
   "settings.row.gpu_frame_log": "Enable GPU Frame Log",
   "settings.row.gpu_frame_log.desc": "Writes gpu_frame_log.log and dynarmic_jit.log to the SD card for performance investigation. Leave off unless asked to capture logs.",
   "settings.row.gyro_sensitivity": "Gyro Sensitivity",
