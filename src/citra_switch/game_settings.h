@@ -18,6 +18,7 @@ namespace SwitchFrontend {
 // One field per quick-menu-editable setting. Unset means "follow the global value".
 struct GameOverrides {
     std::optional<int> texture_filter;
+    std::optional<int> fsr_sharpness;
     std::optional<bool> show_fps;
     std::optional<bool> custom_textures;
     std::optional<bool> disable_right_eye_render;
@@ -69,6 +70,7 @@ struct GameOverrides {
 // the live state it just wrote to.
 enum class OverrideField {
     TextureFilter,
+    FsrSharpness,
     ShowFps,
     CustomTextures,
     RightEyeRender,

@@ -99,6 +99,9 @@ GameOverrides ReadOverridesFile(std::uint64_t program_id) {
     if (has("texture_filter")) {
         overrides.texture_filter = static_cast<int>(ini.GetInteger(kSection, "texture_filter", 0));
     }
+    if (has("fsr_sharpness")) {
+        overrides.fsr_sharpness = static_cast<int>(ini.GetInteger(kSection, "fsr_sharpness", 85));
+    }
     if (has("show_fps")) {
         overrides.show_fps = ini.GetBoolean(kSection, "show_fps", false);
     }
@@ -216,7 +219,8 @@ GameOverrides ReadOverridesFile(std::uint64_t program_id) {
 
 void WriteOverridesFile(std::uint64_t program_id, const GameOverrides& overrides) {
     const std::string path = GameSettingsFile(program_id);
-    const bool any_set = overrides.texture_filter || overrides.show_fps ||
+    const bool any_set = overrides.texture_filter || overrides.fsr_sharpness ||
+                         overrides.show_fps ||
                          overrides.custom_textures || overrides.disable_right_eye_render ||
                          overrides.layout_option || overrides.swap_screen ||
                          overrides.upright_screen || overrides.upright_screen_flipped ||
@@ -257,6 +261,7 @@ void WriteOverridesFile(std::uint64_t program_id, const GameOverrides& overrides
         }
     };
     write_int("texture_filter", overrides.texture_filter);
+    write_int("fsr_sharpness", overrides.fsr_sharpness);
     write_bool("show_fps", overrides.show_fps);
     write_bool("custom_textures", overrides.custom_textures);
     write_bool("disable_right_eye_render", overrides.disable_right_eye_render);
@@ -326,6 +331,10 @@ void BeginGameOverrides(std::uint64_t program_id) {
     if (s_active.texture_filter) {
         v.texture_filter.SetGlobal(false);
         v.texture_filter = static_cast<Settings::TextureFilter>(*s_active.texture_filter);
+    }
+    if (s_active.fsr_sharpness) {
+        v.fsr_sharpness.SetGlobal(false);
+        v.fsr_sharpness = *s_active.fsr_sharpness;
     }
     if (s_active.show_fps) {
         v.show_fps.SetGlobal(false);
@@ -497,6 +506,9 @@ void BeginFieldOverride(OverrideField field) {
     case OverrideField::TextureFilter:
         TakeCustom(v.texture_filter);
         break;
+    case OverrideField::FsrSharpness:
+        TakeCustom(v.fsr_sharpness);
+        break;
     case OverrideField::ShowFps:
         TakeCustom(v.show_fps);
         break;
@@ -574,6 +586,9 @@ void MarkGameOverride(OverrideField field) {
     switch (field) {
     case OverrideField::TextureFilter:
         s_active.texture_filter = static_cast<int>(v.texture_filter.GetValue());
+        break;
+    case OverrideField::FsrSharpness:
+        s_active.fsr_sharpness = v.fsr_sharpness.GetValue();
         break;
     case OverrideField::ShowFps:
         s_active.show_fps = v.show_fps.GetValue();
@@ -675,8 +690,13 @@ void CommitMenuSettingsPerGame(const MenuSettings& before, const MenuSettings& a
     if (after.texture_filter != before.texture_filter) {
         BeginFieldOverride(OverrideField::TextureFilter);
         v.texture_filter =
-            static_cast<Settings::TextureFilter>(std::clamp(after.texture_filter, 0, 5));
+            static_cast<Settings::TextureFilter>(std::clamp(after.texture_filter, 0, 6));
         MarkGameOverride(OverrideField::TextureFilter);
+    }
+    if (after.fsr_sharpness != before.fsr_sharpness) {
+        BeginFieldOverride(OverrideField::FsrSharpness);
+        v.fsr_sharpness = after.fsr_sharpness;
+        MarkGameOverride(OverrideField::FsrSharpness);
     }
     if (after.show_fps != before.show_fps) {
         BeginFieldOverride(OverrideField::ShowFps);
