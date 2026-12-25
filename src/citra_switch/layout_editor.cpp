@@ -14,6 +14,7 @@
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/frontend/framebuffer_layout.h"
 #include "video_core/overlay.h"
 
 namespace SwitchFrontend {
@@ -197,6 +198,15 @@ Rect Clamp(Rect r) {
     r.x = std::clamp(r.x, 0, kCanvasWidth - r.w);
     r.y = std::clamp(r.y, 0, kCanvasHeight - r.h);
     return r;
+}
+
+Rect VisibleRect(const Rect& r, int rotation) {
+    const auto rotated = Layout::RotatedScreenRect(
+        {static_cast<u32>(r.x), static_cast<u32>(r.y), static_cast<u32>(r.x + r.w),
+         static_cast<u32>(r.y + r.h)},
+        rotation);
+    return {static_cast<int>(rotated.left), static_cast<int>(rotated.top),
+            static_cast<int>(rotated.GetWidth()), static_cast<int>(rotated.GetHeight())};
 }
 
 bool Contains(const Rect& r, int x, int y) {
@@ -620,11 +630,11 @@ void UpdateLayoutEditor(const InputState& state, const LayoutEditorNav& nav) {
         const Rect& second = top_on_top ? bottom : top;
         const Grab first_grab = top_on_top ? Grab::Top : Grab::Bottom;
         const Grab second_grab = top_on_top ? Grab::Bottom : Grab::Top;
-        if (Contains(first, x0, y0)) {
+        if (Contains(VisibleRect(first, GetRotation(first_grab)), x0, y0)) {
             s_grabbed = first_grab;
             s_drag_offset_x = x0 - first.x;
             s_drag_offset_y = y0 - first.y;
-        } else if (Contains(second, x0, y0)) {
+        } else if (Contains(VisibleRect(second, GetRotation(second_grab)), x0, y0)) {
             s_grabbed = second_grab;
             s_drag_offset_x = x0 - second.x;
             s_drag_offset_y = y0 - second.y;

@@ -2856,11 +2856,16 @@ RendererVulkan::OverlayDraw RendererVulkan::PrepareLayoutEditor(
     // Selected screen gets an obvious translucent accent wash over the whole rect plus a thick
     // accent border; unselected screens get a thin, muted border only - much harder to miss than
     // a colour-only outline swap when the actual 3D scene is competing for attention behind it.
-    const auto draw_screen = [&](const VideoCore::LayoutEditorRect& r, bool selected) {
-        const float x0 = r.x * sx;
-        const float y0 = r.y * sy;
-        const float x1 = (r.x + r.w) * sx;
-        const float y1 = (r.y + r.h) * sy;
+    const auto draw_screen = [&](const VideoCore::LayoutEditorRect& r, int rotation,
+                                 bool selected) {
+        const auto visible = Layout::RotatedScreenRect(
+            {static_cast<u32>(r.x), static_cast<u32>(r.y), static_cast<u32>(r.x + r.w),
+             static_cast<u32>(r.y + r.h)},
+            rotation);
+        const float x0 = visible.left * sx;
+        const float y0 = visible.top * sy;
+        const float x1 = visible.right * sx;
+        const float y1 = visible.bottom * sy;
         if (selected) {
             const u32 s = builder.VertexCount();
             builder.AddRect(x0, y0, x1, y1);
@@ -2870,8 +2875,8 @@ RendererVulkan::OverlayDraw RendererVulkan::PrepareLayoutEditor(
         add_border(x0, y0, x1, y1, selected ? active_thickness : idle_thickness);
         emit(selected ? c_active : c_idle, s);
     };
-    draw_screen(state.top, state.selected_top);
-    draw_screen(state.bottom, state.selected_bottom);
+    draw_screen(state.top, state.top_rotation_degrees, state.selected_top);
+    draw_screen(state.bottom, state.bottom_rotation_degrees, state.selected_bottom);
 
     // A single long sentence used to overflow the screen once controller hints were added
     // alongside the touch ones. Button chips (small badge + a one/two-word label, same idea as
