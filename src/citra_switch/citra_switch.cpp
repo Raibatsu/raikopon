@@ -20,6 +20,7 @@
 #include "citra_switch/config.h"
 #include "citra_switch/game_settings.h"
 #include "citra_switch/font_faces.h"
+#include "citra_switch/gametdb.h"
 #include "citra_switch/glyph_atlas.h"
 #include "citra_switch/gpu_canvas.h"
 #include "citra_switch/ingame_cheats.h"
@@ -607,6 +608,7 @@ std::string RunLauncher(PadState& pad, SwitchFrontend::UiModel& model) {
         svcSleepThread(4'000'000);
     }
 
+    SwitchFrontend::StopCoverDownload();
     atlas.Shutdown();
     canvas.Shutdown();
 

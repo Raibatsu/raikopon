@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -168,6 +169,40 @@ std::vector<const char*> PreferredLanguages(int cfg_language) {
     }
 }
 
+std::vector<const char*> LanguageOrder(int cfg_language) {
+    std::vector<const char*> order = PreferredLanguages(cfg_language);
+    for (const char* lang : kCoverLanguages) {
+        const bool already_queued =
+            std::any_of(order.begin(), order.end(),
+                        [&](const char* o) { return std::strcmp(o, lang) == 0; });
+        if (!already_queued) {
+            order.push_back(lang);
+        }
+    }
+    return order;
+}
+
+struct DownloadState {
+    std::atomic<bool> running{false};
+    std::atomic<bool> stop_requested{false};
+    std::atomic<bool> connection_error{false};
+    std::atomic<bool> request_finished{false};
+    std::atomic<int> games_done{0};
+    std::atomic<int> games_total{0};
+    std::atomic<int> covers_found{0};
+};
+
+DownloadState s_download;
+std::thread s_download_thread;
+std::atomic<std::uint32_t> s_cover_generation{0};
+std::unordered_set<std::string> s_requested_ids;
+std::string s_active_request;
+std::chrono::steady_clock::time_point s_next_request_time{};
+
+int CurlProgress(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return s_download.stop_requested ? 1 : 0;
+}
+
 std::size_t CurlWriteToVector(char* ptr, std::size_t size, std::size_t nmemb, void* userdata) {
     auto* out = static_cast<std::vector<u8>*>(userdata);
     const std::size_t bytes = size * nmemb;
@@ -185,7 +220,8 @@ std::size_t CurlWriteToVector(char* ptr, std::size_t size, std::size_t nmemb, vo
 // through every remaining candidate the same way.
 enum class HttpResult { Success, NotFound, ConnectionFailed };
 
-HttpResult HttpGetBinary(const std::string& url, std::vector<u8>& out_body) {
+HttpResult HttpGetOnce(const std::string& url, std::vector<u8>& out_body) {
+    out_body.clear();
     EnsureCurlInitialized();
     CURL* curl = curl_easy_init();
     if (!curl) {
@@ -200,6 +236,8 @@ HttpResult HttpGetBinary(const std::string& url, std::vector<u8>& out_body) {
     curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteToVector);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &out_body);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, CurlProgress);
 
     const CURLcode res = curl_easy_perform(curl);
     HttpResult result = HttpResult::ConnectionFailed;
@@ -214,17 +252,20 @@ HttpResult HttpGetBinary(const std::string& url, std::vector<u8>& out_body) {
     return result;
 }
 
-struct DownloadState {
-    std::atomic<bool> running{false};
-    std::atomic<bool> stop_requested{false};
-    std::atomic<bool> connection_error{false};
-    std::atomic<int> games_done{0};
-    std::atomic<int> games_total{0};
-    std::atomic<int> covers_found{0};
-};
+HttpResult HttpGetBinary(const std::string& url, std::vector<u8>& out_body) {
+    constexpr int kAttempts = 2;
+    HttpResult result = HttpResult::ConnectionFailed;
+    for (int attempt = 0; attempt < kAttempts && result == HttpResult::ConnectionFailed &&
+                          !s_download.stop_requested;
+         ++attempt) {
+        result = HttpGetOnce(url, out_body);
+    }
+    return result;
+}
 
-DownloadState s_download;
-std::thread s_download_thread;
+std::string CoverUrl(const std::string& game_id, const char* lang) {
+    return "https://art.gametdb.com/3ds/coverHQ/" + std::string(lang) + "/" + game_id + ".jpg";
+}
 
 // Guards every touch of the covers cache directory on the SD card - the download worker writes
 // to it from a background thread while GetCachedCover() reads from it on the main thread (every
@@ -235,6 +276,61 @@ std::thread s_download_thread;
 // bandwidth, but it doesn't cover simply opening Game Details while a download is still running
 // in the background, which this does.
 std::mutex s_cache_io_mutex;
+
+bool SaveCover(const std::string& cache_path, const std::vector<u8>& body) {
+    std::lock_guard<std::mutex> lock{s_cache_io_mutex};
+    bool saved = false;
+    {
+        FileUtil::IOFile out{cache_path, "wb"};
+        saved = out.IsOpen() && out.WriteBytes(body.data(), body.size()) == body.size();
+    }
+    if (!saved) {
+        FileUtil::Delete(cache_path);
+        return false;
+    }
+    s_cover_generation.fetch_add(1);
+    return true;
+}
+
+void RequestWorker(std::string game_id, int cfg_language) {
+    struct Candidate {
+        std::string game_id;
+        const char* lang;
+    };
+    std::vector<Candidate> candidates;
+    for (const char* lang : LanguageOrder(cfg_language)) {
+        candidates.push_back({game_id, lang});
+    }
+    constexpr std::array<std::pair<char, const char*>, 4> kOtherRegions = {{
+        {'E', "US"},
+        {'P', "EN"},
+        {'A', "US"},
+        {'J', "JA"},
+    }};
+    for (const auto& [region, lang] : kOtherRegions) {
+        std::string other = game_id;
+        other.back() = region;
+        if (other != game_id) {
+            candidates.push_back({std::move(other), lang});
+        }
+    }
+
+    FileUtil::CreateFullPath(CacheDir());
+    for (const Candidate& candidate : candidates) {
+        std::vector<u8> body;
+        const HttpResult result = HttpGetBinary(CoverUrl(candidate.game_id, candidate.lang), body);
+        if (s_download.stop_requested || result == HttpResult::ConnectionFailed) {
+            s_download.running = false;
+            return;
+        }
+        if (result == HttpResult::Success) {
+            SaveCover(CoverCachePath(game_id, candidate.lang), body);
+            break;
+        }
+    }
+    s_download.request_finished = true;
+    s_download.running = false;
+}
 
 void DownloadWorker(std::vector<std::string> game_ids) {
     FileUtil::CreateFullPath(CacheDir());
@@ -257,13 +353,15 @@ void DownloadWorker(std::vector<std::string> game_ids) {
                 s_download.covers_found.fetch_add(1);
                 continue;
             }
-            const std::string url =
-                "https://art.gametdb.com/3ds/coverHQ/" + std::string(lang) + "/" + game_id + ".jpg";
             std::vector<u8> body;
             // The network fetch itself never touches the SD card, so it stays outside the lock -
             // no reason to block GetCachedCover() on the main thread for an entire HTTP round
             // trip just because a download happens to be in flight.
-            const HttpResult result = HttpGetBinary(url, body);
+            const HttpResult result = HttpGetBinary(CoverUrl(game_id, lang), body);
+            if (s_download.stop_requested) {
+                s_download.running = false;
+                return;
+            }
             if (result == HttpResult::ConnectionFailed) {
                 // No point grinding through every remaining (game, language) pair the same way,
                 // each costing another kConnectTimeoutSeconds - stop now and let the UI tell the
@@ -273,12 +371,8 @@ void DownloadWorker(std::vector<std::string> game_ids) {
                 s_download.running = false;
                 return;
             }
-            if (result == HttpResult::Success) {
-                std::lock_guard<std::mutex> lock{s_cache_io_mutex};
-                FileUtil::IOFile out{cache_path, "wb"};
-                if (out.IsOpen() && out.WriteBytes(body.data(), body.size()) == body.size()) {
-                    s_download.covers_found.fetch_add(1);
-                }
+            if (result == HttpResult::Success && SaveCover(cache_path, body)) {
+                s_download.covers_found.fetch_add(1);
             }
         }
         s_download.games_done.fetch_add(1);
@@ -308,10 +402,45 @@ void SetGameTdbEnabled(bool enabled) {
     }
 }
 
-void StartCoverDownload(const std::vector<GameEntry>& games) {
+void RequestCover(const std::string& product_code, int cfg_language) {
     if (s_download.running) {
         return;
     }
+    const auto now = std::chrono::steady_clock::now();
+    if (!s_active_request.empty()) {
+        if (!s_download.request_finished) {
+            s_requested_ids.erase(s_active_request);
+            s_next_request_time = now + std::chrono::seconds(30);
+        }
+        s_active_request.clear();
+    }
+    const std::string game_id = GameTdbGameId(product_code);
+    if (game_id.empty() || now < s_next_request_time || !s_requested_ids.insert(game_id).second) {
+        return;
+    }
+    if (s_download_thread.joinable()) {
+        s_download_thread.join();
+    }
+    s_active_request = game_id;
+    s_download.stop_requested = false;
+    s_download.request_finished = false;
+    s_download.running = true;
+    s_download_thread = std::thread(RequestWorker, game_id, cfg_language);
+}
+
+std::uint32_t CoverCacheGeneration() {
+    return s_cover_generation;
+}
+
+void StartCoverDownload(const std::vector<GameEntry>& games) {
+    if (s_download.running) {
+        if (s_active_request.empty()) {
+            return;
+        }
+        StopCoverDownload();
+    }
+    s_active_request.clear();
+    s_requested_ids.clear();
     std::vector<std::string> game_ids;
     std::unordered_set<std::string> seen;
     for (const GameEntry& entry : games) {
@@ -345,9 +474,6 @@ bool IsCoverDownloadRunning() {
 }
 
 void StopCoverDownload() {
-    if (!s_download.running) {
-        return;
-    }
     s_download.stop_requested = true;
     if (s_download_thread.joinable()) {
         s_download_thread.join();
@@ -369,15 +495,7 @@ std::optional<CoverImage> GetCachedCover(const std::string& product_code, int cf
         return std::nullopt;
     }
 
-    std::vector<const char*> order = PreferredLanguages(cfg_language);
-    for (const char* lang : kCoverLanguages) {
-        const bool already_queued =
-            std::any_of(order.begin(), order.end(),
-                       [&](const char* o) { return std::strcmp(o, lang) == 0; });
-        if (!already_queued) {
-            order.push_back(lang);
-        }
-    }
+    const std::vector<const char*> order = LanguageOrder(cfg_language);
 
     // Held for the whole search, not per-file - the download worker writes one file at a time
     // too (see DownloadWorker), so this is at most a brief wait, never a long one.
@@ -386,13 +504,14 @@ std::optional<CoverImage> GetCachedCover(const std::string& product_code, int cf
         const std::string cache_path = CoverCachePath(game_id, lang);
         std::string jpeg_bytes;
         if (!FileUtil::Exists(cache_path) ||
-            !FileUtil::ReadFileToString(true, cache_path, jpeg_bytes) || jpeg_bytes.empty()) {
+            !FileUtil::ReadFileToString(true, cache_path, jpeg_bytes)) {
             continue;
         }
         CoverImage image;
         if (DecodeAndDownscale(std::vector<u8>(jpeg_bytes.begin(), jpeg_bytes.end()), image)) {
             return image;
         }
+        FileUtil::Delete(cache_path);
     }
     return std::nullopt;
 }

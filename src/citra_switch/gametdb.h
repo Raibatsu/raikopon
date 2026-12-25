@@ -13,9 +13,7 @@
 
 // Downloads 3DS cover art from GameTDB (https://art.gametdb.com/3ds/coverHQ/<lang>/<gameid>.jpg,
 // keyed by the cart/CIA's product code) and caches the raw JPEG on the SD card, one file per
-// (game, language) pair GameTDB actually has art for. Unlike the old per-view fetch-on-demand
-// design, covers are only ever downloaded in one explicit batch (StartCoverDownload, normally
-// wired to a Settings button) - browsing the library never triggers network traffic. Opt-in
+// (game, language) pair GameTDB actually has art for. Opt-in
 // display - see Get/SetGameTdbEnabled - since this is the only frontend feature that talks to a
 // third party other than GitHub (the updater).
 namespace SwitchFrontend {
@@ -30,6 +28,9 @@ void SetGameTdbEnabled(bool enabled);
 // (every language already tried) are still re-checked but cost only a handful of quick misses,
 // not a re-download of what's already on disk (existing cache files are never re-fetched).
 void StartCoverDownload(const std::vector<GameEntry>& games);
+
+void RequestCover(const std::string& product_code, int cfg_language);
+std::uint32_t CoverCacheGeneration();
 
 bool IsCoverDownloadRunning();
 
