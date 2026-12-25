@@ -62,6 +62,7 @@ struct GameOverrides {
     std::optional<int> custom_bottom_height;
     std::optional<int> custom_top_rotation;
     std::optional<int> custom_bottom_rotation;
+    std::optional<bool> custom_top_screen_on_top;
     std::optional<int> top_screen_opacity;
     std::optional<int> bottom_screen_opacity;
 };

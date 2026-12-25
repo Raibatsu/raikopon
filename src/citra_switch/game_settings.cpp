@@ -53,6 +53,7 @@ struct CustomRect {
     u16 top_x, top_y, top_w, top_h;
     u16 bottom_x, bottom_y, bottom_w, bottom_h;
     u16 top_rotation, bottom_rotation;
+    bool top_on_top;
 };
 CustomRect s_pre_custom_rect{};
 
@@ -62,7 +63,8 @@ CustomRect CurrentCustomRect() {
             v.custom_top_width.GetValue(), v.custom_top_height.GetValue(),
             v.custom_bottom_x.GetValue(),  v.custom_bottom_y.GetValue(),
             v.custom_bottom_width.GetValue(), v.custom_bottom_height.GetValue(),
-            v.custom_top_rotation.GetValue(), v.custom_bottom_rotation.GetValue()};
+            v.custom_top_rotation.GetValue(), v.custom_bottom_rotation.GetValue(),
+            v.custom_top_screen_on_top.GetValue()};
 }
 
 void ApplyCustomRect(const CustomRect& rect) {
@@ -77,6 +79,7 @@ void ApplyCustomRect(const CustomRect& rect) {
     v.custom_bottom_height = rect.bottom_h;
     v.custom_top_rotation = rect.top_rotation;
     v.custom_bottom_rotation = rect.bottom_rotation;
+    v.custom_top_screen_on_top = rect.top_on_top;
 }
 
 GameOverrides ReadOverridesFile(std::uint64_t program_id) {
@@ -214,6 +217,10 @@ GameOverrides ReadOverridesFile(std::uint64_t program_id) {
     read_rect("custom_bottom_height", overrides.custom_bottom_height, 480);
     read_rect("custom_top_rotation", overrides.custom_top_rotation, 0);
     read_rect("custom_bottom_rotation", overrides.custom_bottom_rotation, 0);
+    if (has("custom_top_screen_on_top")) {
+        overrides.custom_top_screen_on_top =
+            ini.GetBoolean(kSection, "custom_top_screen_on_top", true);
+    }
     return overrides;
 }
 
@@ -241,7 +248,8 @@ void WriteOverridesFile(std::uint64_t program_id, const GameOverrides& overrides
                          overrides.custom_top_width || overrides.custom_top_height ||
                          overrides.custom_bottom_x || overrides.custom_bottom_y ||
                          overrides.custom_bottom_width || overrides.custom_bottom_height ||
-                         overrides.custom_top_rotation || overrides.custom_bottom_rotation;
+                         overrides.custom_top_rotation || overrides.custom_bottom_rotation ||
+                         overrides.custom_top_screen_on_top;
     if (!any_set) {
         // Nothing customised (any longer) — no point leaving an empty file behind.
         FileUtil::Delete(path);
@@ -301,6 +309,7 @@ void WriteOverridesFile(std::uint64_t program_id, const GameOverrides& overrides
     write_int("custom_bottom_height", overrides.custom_bottom_height);
     write_int("custom_top_rotation", overrides.custom_top_rotation);
     write_int("custom_bottom_rotation", overrides.custom_bottom_rotation);
+    write_bool("custom_top_screen_on_top", overrides.custom_top_screen_on_top);
 
     FileUtil::CreateFullPath(path);
     if (!FileUtil::WriteStringToFile(true, path, ss.str())) {
@@ -387,6 +396,9 @@ void BeginGameOverrides(std::uint64_t program_id) {
     apply_rect(s_active.custom_bottom_height, v.custom_bottom_height);
     apply_rect(s_active.custom_top_rotation, v.custom_top_rotation);
     apply_rect(s_active.custom_bottom_rotation, v.custom_bottom_rotation);
+    if (s_active.custom_top_screen_on_top) {
+        v.custom_top_screen_on_top = *s_active.custom_top_screen_on_top;
+    }
     if (s_active.gyro_sensitivity_x || s_active.gyro_sensitivity_y) {
         SetGyroSensitivity(s_active.gyro_sensitivity_x.value_or(s_pre_gyro_x),
                            s_active.gyro_sensitivity_y.value_or(s_pre_gyro_y));
@@ -615,6 +627,7 @@ void MarkGameOverride(OverrideField field) {
         s_active.custom_bottom_height = v.custom_bottom_height.GetValue();
         s_active.custom_top_rotation = v.custom_top_rotation.GetValue();
         s_active.custom_bottom_rotation = v.custom_bottom_rotation.GetValue();
+        s_active.custom_top_screen_on_top = v.custom_top_screen_on_top.GetValue();
         s_active.top_screen_opacity = static_cast<int>(v.top_screen_opacity.GetValue());
         s_active.bottom_screen_opacity = static_cast<int>(v.bottom_screen_opacity.GetValue());
         break;
