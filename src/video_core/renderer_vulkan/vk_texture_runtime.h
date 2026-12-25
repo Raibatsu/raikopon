@@ -132,6 +132,10 @@ public:
         return renderpass_cache;
     }
 
+    BlitHelper& GetBlitHelper() noexcept {
+        return blit_helper;
+    }
+
     /// Gets an opaque tick-value used to indicate to the garbage collector when a surface was made.
     u64 GetResourceTick();
 

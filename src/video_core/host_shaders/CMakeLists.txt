@@ -13,6 +13,7 @@ set(SHADER_FILES
     texture_filtering/mmpx.frag
     texture_filtering/x_gradient.frag
     texture_filtering/y_gradient.frag
+    fsr_easu.frag
     full_screen_triangle.vert
     opengl_present.frag
     opengl_present.vert

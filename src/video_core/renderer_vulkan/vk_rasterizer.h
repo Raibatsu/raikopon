@@ -38,6 +38,10 @@ class RenderManager;
 
 class RasterizerVulkan : public VideoCore::RasterizerAccelerated {
 public:
+    [[nodiscard]] BlitHelper& GetBlitHelper() noexcept {
+        return runtime.GetBlitHelper();
+    }
+
     explicit RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore& pica,
                               VideoCore::CustomTexManager& custom_tex_manager,
                               VideoCore::RendererBase& renderer, Frontend::EmuWindow& emu_window,

@@ -14,6 +14,7 @@
 #include "video_core/renderer_vulkan/vk_texture_runtime.h"
 
 #include "video_core/host_shaders/format_reinterpreter/vulkan_d24s8_to_rgba8_comp.h"
+#include "video_core/host_shaders/fsr_easu_frag.h"
 #include "video_core/host_shaders/full_screen_triangle_vert.h"
 #include "video_core/host_shaders/vulkan_blit_depth_stencil_frag.h"
 #include "video_core/host_shaders/vulkan_depth_to_buffer_comp.h"
@@ -258,6 +259,8 @@ BlitHelper::BlitHelper(const Instance& instance_, Scheduler& scheduler_,
       xbrz_frag{
           Compile(HostShaders::XBRZ_FREESCALE_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
       mmpx_frag{Compile(HostShaders::MMPX_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
+      fsr_easu_frag{
+          Compile(HostShaders::FSR_EASU_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
       refine_frag{Compile(HostShaders::REFINE_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
       d24s8_to_rgba8_pipeline{MakeComputePipeline(d24s8_to_rgba8_comp, compute_pipeline_layout)},
       depth_to_buffer_pipeline{
@@ -319,6 +322,7 @@ BlitHelper::~BlitHelper() {
     device.destroyShaderModule(scale_force_frag);
     device.destroyShaderModule(xbrz_frag);
     device.destroyShaderModule(mmpx_frag);
+    device.destroyShaderModule(fsr_easu_frag);
     device.destroyShaderModule(refine_frag);
     device.destroyPipeline(depth_to_buffer_pipeline);
     device.destroyPipeline(d24s8_to_rgba8_pipeline);
@@ -726,6 +730,75 @@ void BlitHelper::FilterMMPX(Surface& surface, const VideoCore::TextureBlit& blit
     auto pipeline =
         MakeFilterPipeline(mmpx_frag, single_texture_pipeline_layout, surface.pixel_format);
     FilterPass(surface, pipeline, single_texture_pipeline_layout, blit);
+}
+
+void BlitHelper::UpscaleScreen(vk::ImageView source, const Common::Rectangle<f32>& texcoords,
+                               vk::Image target, vk::ImageView target_view, vk::Extent2D extent) {
+    const vk::PipelineLayout layout = single_texture_pipeline_layout;
+    const vk::Pipeline pipeline =
+        MakeFilterPipeline(fsr_easu_frag, layout, VideoCore::PixelFormat::RGBA8);
+    const auto descriptor_set = single_texture_provider.Commit();
+    update_queue.AddImageSampler(descriptor_set, 0, 0, source, nearest_sampler,
+                                 vk::ImageLayout::eGeneral);
+
+    const FilterPushConstants push_constants{
+        .tex_scale = {texcoords.bottom - texcoords.top, texcoords.right - texcoords.left},
+        .tex_offset = {texcoords.top, texcoords.left},
+        .res_scale = 1.0f,
+    };
+    const vk::ImageMemoryBarrier begin_barrier = {
+        .srcAccessMask = vk::AccessFlagBits::eShaderRead,
+        .dstAccessMask = vk::AccessFlagBits::eColorAttachmentWrite,
+        .oldLayout = vk::ImageLayout::eUndefined,
+        .newLayout = vk::ImageLayout::eGeneral,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = target,
+        .subresourceRange{
+            .aspectMask = vk::ImageAspectFlagBits::eColor,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+    };
+    vk::ImageMemoryBarrier end_barrier = begin_barrier;
+    end_barrier.srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite;
+    end_barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
+    end_barrier.oldLayout = vk::ImageLayout::eGeneral;
+
+    renderpass_cache.EndRendering();
+    scheduler.Record([=](vk::CommandBuffer cmdbuf) {
+        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eFragmentShader,
+                               vk::PipelineStageFlagBits::eColorAttachmentOutput, {}, {}, {},
+                               begin_barrier);
+        const vk::RenderingAttachmentInfoKHR color_attachment = {
+            .imageView = target_view,
+            .imageLayout = vk::ImageLayout::eGeneral,
+            .loadOp = vk::AttachmentLoadOp::eDontCare,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+        const vk::Rect2D area = {{0, 0}, extent};
+        cmdbuf.beginRenderingKHR(vk::RenderingInfoKHR{
+            .renderArea = area,
+            .layerCount = 1,
+            .colorAttachmentCount = 1,
+            .pColorAttachments = &color_attachment,
+        });
+        cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
+        cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0, descriptor_set, {});
+        cmdbuf.pushConstants(layout, FILTER_PUSH_CONSTANT_RANGE.stageFlags,
+                             FILTER_PUSH_CONSTANT_RANGE.offset, FILTER_PUSH_CONSTANT_RANGE.size,
+                             &push_constants);
+        cmdbuf.setViewport(0, vk::Viewport{0.0f, 0.0f, static_cast<float>(extent.width),
+                                           static_cast<float>(extent.height), 0.0f, 1.0f});
+        cmdbuf.setScissor(0, area);
+        cmdbuf.draw(3, 1, 0, 0);
+        cmdbuf.endRenderingKHR();
+        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                               vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, end_barrier);
+    });
+    scheduler.MakeDirty(StateFlags::Pipeline);
 }
 
 vk::Pipeline BlitHelper::MakeFilterPipeline(vk::ShaderModule fragment_shader,

@@ -6,6 +6,7 @@
 
 #include <unordered_map>
 
+#include "common/math_util.h"
 #include "video_core/rasterizer_cache/pixel_format.h"
 #include "video_core/renderer_vulkan/vk_resource_pool.h"
 
@@ -38,6 +39,9 @@ public:
 
     bool DepthToBuffer(Surface& source, vk::Buffer buffer,
                        const VideoCore::BufferTextureCopy& copy);
+
+    void UpscaleScreen(vk::ImageView source, const Common::Rectangle<f32>& texcoords,
+                       vk::Image target, vk::ImageView target_view, vk::Extent2D extent);
 
 private:
     vk::Pipeline MakeComputePipeline(vk::ShaderModule shader, vk::PipelineLayout layout);
@@ -89,6 +93,7 @@ private:
     vk::ShaderModule scale_force_frag;
     vk::ShaderModule xbrz_frag;
     vk::ShaderModule mmpx_frag;
+    vk::ShaderModule fsr_easu_frag;
     vk::ShaderModule refine_frag;
 
     vk::Pipeline d24s8_to_rgba8_pipeline;
