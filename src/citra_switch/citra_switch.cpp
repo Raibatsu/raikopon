@@ -19,6 +19,7 @@
 #include "citra_switch/applets/swkbd.h"
 #include "citra_switch/config.h"
 #include "citra_switch/game_settings.h"
+#include "citra_switch/font_faces.h"
 #include "citra_switch/glyph_atlas.h"
 #include "citra_switch/gpu_canvas.h"
 #include "citra_switch/ingame_cheats.h"
@@ -52,6 +53,7 @@
 #include "common/horizon_thread.h"
 #include "common/ingame_overlay.h"
 #include "common/loading_icon.h"
+#include "common/overlay_glyphs.h"
 
 extern "C" {
 u32 __nx_applet_type = AppletType_Application;
@@ -759,7 +761,33 @@ Common::IngameOverlay::State BuildCheatOverlayState(int selected) {
     return state;
 }
 
+class OverlayFontSource {
+public:
+    OverlayFontSource() {
+        if (!fonts.Init()) {
+            return;
+        }
+        fonts.SetLanguage(SwitchFrontend::GetMenuSettings().language);
+        Common::OverlayGlyphs::SetSource([this](char32_t codepoint, std::uint32_t pixel_size,
+                                                Common::OverlayGlyphs::Glyph& glyph) {
+            return fonts.Rasterize(codepoint, pixel_size, glyph);
+        });
+    }
+
+    ~OverlayFontSource() {
+        Common::OverlayGlyphs::SetSource({});
+    }
+
+    OverlayFontSource(const OverlayFontSource&) = delete;
+    OverlayFontSource& operator=(const OverlayFontSource&) = delete;
+
+private:
+    SwitchFrontend::FontFaces fonts;
+};
+
 bool RunGame(PadState& pad, const std::string& rom, SwitchFrontend::UiModel& model) {
+    const OverlayFontSource overlay_font_source;
+
     if (!EnterInGame(rom, model)) {
         return false;
     }
